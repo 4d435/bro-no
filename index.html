@@ -707,7 +707,7 @@ const acts = {
   psCode: () => { toggleMenu(true); $('#castCode').focus(); },
   castGo: () => { castConnect($('#castCode').value.trim()); },
   psUnmute: () => { if (!psSound()) toast('Connect to your Mac first'); },
-  gameMode: e => { handsPaused = !handsPaused; if (handsPaused) res = null; e.textContent = handsPaused ? '⚡ Game mode: ON' : '⚡ Game mode'; toast(handsPaused ? 'Hand tracking paused for less lag. Use finger taps' : 'Hand tracking back on'); },
+  gameMode: e => { handsPaused = !handsPaused; if (handsPaused){ res = null; hTrack = []; } e.textContent = handsPaused ? '⚡ Game mode: ON' : '⚡ Game mode'; toast(handsPaused ? 'Hand tracking paused for less lag. Use finger taps' : 'Hand tracking back on'); },
   psClose: () => { ps.element.hidden = true; },
   snap: () => snapshot(), shotClose: () => { $('#shot').hidden = true; },
   sound: () => { if (!ps.element.hidden && psSound()) return toast('PS5 sound on'); ytCmd('unMute'); ytCmd('setVolume', [100]); muted = false; syncBtns(); if (vr) return toast('Sound on. If it stays silent, leave VR mode and tap unmute on the video once'); flatOn(vid); toast('Tap the speaker / unmute icon on the video, then Done'); },
@@ -844,10 +844,40 @@ function handWorkerMain(){
     }
   };
 }
+/* Each detection is a snapshot from ~50-100 ms ago. Every hand is kept as a "track": we learn its speed from the last two
+   snapshots, push it forward by the age of the snapshot (so it lines up with the live camera picture), and glide the drawn
+   hand toward that spot every frame, so it moves smoothly instead of in steps. */
+const PALMI = [0, 5, 9, 13, 17];
+let hTrack = [], hCapT = 0;
+function ingestHands(landmarks, handed, capT){
+  const old = hTrack, out = [], used = new Set();
+  (landmarks || []).forEach((lm, i) => {
+    const pts = lm.map(p => [p.x, p.y]);
+    let best = -1, bd = .25;
+    old.forEach((h, j) => { if (used.has(j)) return; const d = Math.hypot(h.pts[0][0] - pts[0][0], h.pts[0][1] - pts[0][1]); if (d < bd){ bd = d; best = j; } });
+    const nm = handed && handed[i] && handed[i][0] && handed[i][0].categoryName;
+    let h;
+    if (best >= 0){
+      used.add(best); h = old[best];
+      const dt = (capT - h.capT) / 1000;
+      if (dt > .005 && dt < .5){
+        let vx = 0, vy = 0;
+        for (const k of PALMI){ vx += pts[k][0] - h.pts[k][0]; vy += pts[k][1] - h.pts[k][1]; }
+        vx /= PALMI.length * dt; vy /= PALMI.length * dt;
+        h.v = [h.v[0] * .5 + vx * .5, h.v[1] * .5 + vy * .5];
+      } else h.v = [0, 0];
+      h.pts = pts;
+    } else h = {pts, v: [0, 0], disp: pts.map(p => p.slice())};
+    h.capT = capT; h.name = nm || h.name; out.push(h);
+  });
+  old.forEach((h, j) => { if (!used.has(j) && capT - h.capT < 100) out.push(h); });   // forgive a one-frame dropout
+  hTrack = out;
+}
 function onHandMsg(e){
   const m = e.data; if (!m || m.type !== 'res') return;
   hBusy = false; if (handsPaused) return;
   res = {landmarks: m.landmarks, handednesses: m.handednesses}; frames++;
+  ingestHands(m.landmarks, m.handednesses, hCapT);
 }
 function loadHandsWorker(){
   return new Promise((ok, no) => {
@@ -878,7 +908,7 @@ function track(now){
   if (handsPaused || cam.readyState < 2 || cam.currentTime === lastT || now < nextDet) return;
   if (hwReady){
     if (hBusy){ if (now - hSent > 6000) hwFail(); return; }
-    lastT = cam.currentTime; hBusy = true; hSent = now; nextDet = now + 25;
+    lastT = cam.currentTime; hBusy = true; hSent = now; hCapT = performance.now(); nextDet = 0;
     const rw = 512, rh = Math.max(2, Math.round(rw * (cam.videoHeight || 9) / (cam.videoWidth || 16)));
     createImageBitmap(cam, {resizeWidth: rw, resizeHeight: rh, resizeQuality: 'low'})
       .then(b => { if (hw) hw.postMessage({type: 'frame', b, ts: performance.now()}, [b]); else b.close(); })
@@ -888,7 +918,7 @@ function track(now){
   if (!hl) return;
   lastT = cam.currentTime;
   const t0 = performance.now();
-  try { res = hl.detectForVideo(cam, now); frames++; } catch {}
+  try { res = hl.detectForVideo(cam, now); frames++; ingestHands(res.landmarks, res.handednesses || res.handedness, t0); } catch {}
   nextDet = now + Math.max(50, (performance.now() - t0) * 1.8);   // main-thread mode: detection may use at most ~35% of the time
 }
 
@@ -957,10 +987,14 @@ function drawHand(P, size){
 }
 function handle(dt){
   hx.clearRect(0, 0, W, H);
-  const hd = (res && (res.handednesses || res.handedness)) || [];
-  const hands = ((res && res.landmarks) || []).map((lm, i) => {
-    const P = lm.map(toScr), n = hd[i] && hd[i][0] && hd[i][0].categoryName;
-    P.side = n ? (((n === 'Left') !== swapLR) ? 'L' : 'R') : '?'; return P;
+  const tNow = performance.now();
+  const hands = hTrack.map(h => {
+    const sp = Math.hypot(h.v[0], h.v[1]), sc = Math.min(1, Math.max(0, (sp - .1) / .2));   // ignore tiny speeds (just noise)
+    const age = Math.min(.15, Math.max(0, (tNow - h.capT) / 1000));
+    let ox = h.v[0] * sc * age, oy = h.v[1] * sc * age; const om = Math.hypot(ox, oy); if (om > .09){ ox *= .09 / om; oy *= .09 / om; }
+    const a = 1 - Math.exp(-dt * (18 + 110 * Math.min(sp, 1.5)));   // gentle when still, fast when moving
+    const P = h.pts.map((p, i) => { const d = h.disp[i]; d[0] += (p[0] + ox - d[0]) * a; d[1] += (p[1] + oy - d[1]) * a; return toScr({x: d[0], y: d[1]}); });
+    P.side = h.name ? (((h.name === 'Left') !== swapLR) ? 'L' : 'R') : '?'; return P;
   });
   hands.sort((a, b) => (b.side === handCfg.pointer) - (a.side === handCfg.pointer));
   sides = hands.map(h => h.side).sort().join('+');
@@ -978,7 +1012,8 @@ function handle(dt){
   // cursor: fingertip when pointing, between thumb and index otherwise
   const tx = pointing ? P[8][0] : (P[4][0] + P[8][0]) / 2, ty = pointing ? P[8][1] : (P[4][1] + P[8][1]) / 2;
   if (!cur.on){ cur.x = tx; cur.y = ty; cur.on = true; }
-  const k = pinching ? .4 : .55; cur.x += (tx - cur.x) * k; cur.y += (ty - cur.y) * k;
+  const dd = Math.hypot(tx - cur.x, ty - cur.y), k = pinching ? Math.min(.85, .4 + dd / 200) : Math.min(.95, .55 + dd / 100);
+  cur.x += (tx - cur.x) * k; cur.y += (ty - cur.y) * k;
 
   // pinch (looser than v1 so it catches easier)
   if (!pinching && pd < .33) pinchStart(size);
