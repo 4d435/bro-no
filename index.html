@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#000000">
 <title>SK Vision</title>
 <style>
 /* VOICE: playful tech demo, Quest-like calm glass
@@ -100,6 +103,19 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 #start ul{margin:0 0 22px;padding-left:20px;color:#c3cce0}
 #go{width:100%;min-height:58px;font-size:19px;background:var(--acc);color:#001018;border:0}
 #st{margin-top:14px;font-size:15px;color:#9fe9ff;min-height:22px}
+/* VR headset mode: left half = the real app, right half (#eyeR) = a live copy for the other eye */
+body.vr>#cam,body.vr>#env,body.vr>#gl,body.vr>#fx,body.vr>#hands{width:50%}
+body.vr>#world,body.vr>#hud{right:50%}
+#eyeR{position:fixed;top:0;bottom:0;left:50%;right:0;z-index:7;overflow:hidden;background:#000;transform:translateZ(0);pointer-events:none}
+#eyeR[hidden]{display:none}
+#eyeR *{pointer-events:none!important}
+#eyeR>video,#eyeR>canvas,#eyeR>#world2{position:absolute;inset:0;width:100%;height:100%}
+#cam2{object-fit:cover;transition:opacity .5s}
+#env2{display:none}
+#world2{z-index:2}#gl2{z-index:3}#fx2{z-index:4}#hands2{z-index:5}
+#vrRot{display:none;position:fixed;inset:0;z-index:8;background:rgba(5,7,12,.97);place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}
+#vrRot span{color:#cdd5ea}
+@media (orientation:portrait){body.vr #vrRot{display:grid}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -127,6 +143,8 @@ button.sel{border-color:var(--acc);color:var(--acc)}
   <div id="toast"></div>
   <div id="ring" hidden></div>
   <div id="menu" hidden>
+    <h3>Headset</h3>
+    <div class="row"><button data-act="vr" id="bVr">VR mode: Off</button></div>
     <h3>Play</h3>
     <div class="row"><button data-act="draw">Air draw</button><button data-act="game">Pop game</button><button data-act="obj">Add 3D object</button><button data-act="stHere">Stocks</button></div>
     <h3>World</h3>
@@ -146,6 +164,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
   <button id="menuBtn" data-act="menu">Menu</button>
   <button id="shotBtn" class="hudb" data-act="snap" style="left:14px">📸</button>
   <button id="sndBtn" class="hudb" data-act="sound" style="left:88px">🔊</button>
+  <button id="vrBtn" class="hudb" data-act="vr" style="left:162px;font-size:20px;font-weight:700">VR</button>
   <div id="shot" hidden><img id="shotImg" alt="SK Vision snapshot"><p>Long-press the picture to save it to Photos</p>
     <div class="row" style="justify-content:center"><button id="shareB">Share</button><button data-act="shotClose">Close</button></div></div>
 </div>
@@ -164,6 +183,16 @@ button.sel{border-color:var(--acc);color:var(--acc)}
   </div>
 </div>
 
+<div id="eyeR" hidden>
+  <video id="cam2" playsinline muted autoplay></video>
+  <canvas id="env2"></canvas>
+  <div id="world2"></div>
+  <canvas id="gl2"></canvas>
+  <canvas id="fx2"></canvas>
+  <canvas id="hands2"></canvas>
+</div>
+<div id="vrRot"><b style="font-size:26px">Turn your phone sideways</b><span>Then slide it into your VR headset</span><div><button data-act="vr">Exit VR mode</button></div></div>
+
 <script type="module">
 import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
@@ -171,7 +200,11 @@ import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.j
 const $ = s => document.querySelector(s);
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
-let W = innerWidth, H = innerHeight;
+/* VR (headset) mode state. The right eye is a live copy of the left eye, see the VR section below. */
+const eyeR = $('#eyeR'), cam2 = $('#cam2'), env2 = $('#env2'), gl2 = $('#gl2'), fx2 = $('#fx2'), hc2 = $('#hands2'), world2 = $('#world2');
+const e2x = env2.getContext('2d'), g2x = gl2.getContext('2d'), f2x = fx2.getContext('2d'), h2x = hc2.getContext('2d');
+let vr = false, css2 = null, scene2 = null, vrPairs = [], vrCanv = [], vrMirrors = [], vrYt = null, vrTime = 0, vrState = -1, vrSyncT = 0, vrInputs = [], vrMenuC = null, vrTick = 0, wake = null;
+let W = vr ? innerWidth / 2 : innerWidth, H = innerHeight;
 const DPR = Math.min(devicePixelRatio || 1, 2);
 const UP = new THREE.Vector3(0, 1, 0);
 
@@ -184,13 +217,13 @@ gl.setPixelRatio(DPR); gl.setClearColor(0x000000, 0);
 glScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(800, 1600, 900); glScene.add(sun);
 function resize(){
-  W = innerWidth; H = innerHeight;
+  W = vr ? innerWidth / 2 : innerWidth; H = innerHeight;   // in VR mode the app lives in one eye = half the screen
   camera.aspect = W / H; camera.updateProjectionMatrix();
-  css.setSize(W, H); gl.setSize(W, H, false);
-  for (const c of [hc, env, fxc]){ c.width = W * DPR; c.height = H * DPR; }
+  css.setSize(W, H); if (css2) css2.setSize(W, H); gl.setSize(W, H, false);
+  for (const c of [hc, env, fxc, env2, gl2, fx2, hc2]){ c.width = W * DPR; c.height = H * DPR; }
   for (const x of [hx, ex, fx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 300)); resize();
 const focal = () => (H / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
 
 /* ---------- phone motion -> camera direction ---------- */
@@ -403,7 +436,11 @@ async function loadWeather(){
 /* ---------- YouTube via the embed's postMessage API ---------- */
 let ytState = -1, ytTime = 0, muted = true;
 const yt = () => q(vid, '.yt');
-function ytCmd(func, args = []){ yt().contentWindow && yt().contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*'); }
+function ytCmdTo(f, func, args = []){ f && f.contentWindow && f.contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*'); }
+function ytCmd(func, args = []){
+  ytCmdTo(yt(), func, args);
+  if (vrYt && func !== 'unMute' && func !== 'setVolume') ytCmdTo(vrYt, func, args);   // other eye follows, but stays silent
+}
 let ytId = '';
 function loadYT(id){
   ytId = id; const f = yt(); muted = true; ytState = -1; ytTime = 0;
@@ -416,6 +453,7 @@ addEventListener('message', e => {
   if (!/youtube/.test(e.origin)) return;
   let d; try { d = JSON.parse(e.data); } catch { return; }
   const i = d && d.info; if (!i || typeof i !== 'object') return;
+  if (vrYt && e.source === vrYt.contentWindow){ if ('currentTime' in i) vrTime = i.currentTime; if ('playerState' in i) vrState = i.playerState; return; }
   if ('playerState' in i) ytState = i.playerState;
   if ('currentTime' in i) ytTime = i.currentTime;
   if ('muted' in i) muted = i.muted;
@@ -631,6 +669,7 @@ let toastT;
 function toast(t){ const el = $('#toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = 0, 2200); }
 const acts = {
   menu: () => toggleMenu(), close: () => toggleMenu(false),
+  vr: () => { setVR(!vr); toggleMenu(false); },
   play: () => ytCmd(ytState === 1 ? 'pauseVideo' : 'playVideo'),
   back: () => ytCmd('seekTo', [Math.max(0, ytTime - 10), true]),
   fwd: () => ytCmd('seekTo', [ytTime + 10, true]),
@@ -664,7 +703,7 @@ const acts = {
   gameMode: e => { handsPaused = !handsPaused; if (handsPaused) res = null; e.textContent = handsPaused ? '⚡ Game mode: ON' : '⚡ Game mode'; toast(handsPaused ? 'Hand tracking paused for less lag. Use finger taps' : 'Hand tracking back on'); },
   psClose: () => { ps.element.hidden = true; },
   snap: () => snapshot(), shotClose: () => { $('#shot').hidden = true; },
-  sound: () => { if (!ps.element.hidden && psSound()) return toast('PS5 sound on'); ytCmd('unMute'); ytCmd('setVolume', [100]); muted = false; syncBtns(); flatOn(vid); toast('Tap the speaker / unmute icon on the video, then Done'); },
+  sound: () => { if (!ps.element.hidden && psSound()) return toast('PS5 sound on'); ytCmd('unMute'); ytCmd('setVolume', [100]); muted = false; syncBtns(); if (vr) return toast('Sound on. If it stays silent, leave VR mode and tap unmute on the video once'); flatOn(vid); toast('Tap the speaker / unmute icon on the video, then Done'); },
   flat: e => { const o = NAMED[e.dataset.p]; if (o) flatOn(o); },
   flatOff: () => flatOff(),
   beep: () => { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
@@ -683,7 +722,7 @@ const acts = {
   game: () => startGame(),
   obj: () => { addObject(); toggleMenu(false); },
   clearObj: () => { objects.forEach(o => glScene.remove(o)); objects.length = 0; },
-  col: e => { penColor = e.dataset.c; document.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b === e)); },
+  col: e => { penColor = e.dataset.c; $('#drawBar').querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b === e)); },
   pBig: e => resizeP(e.closest('.panel')._obj, 0.85), pSmall: e => resizeP(e.closest('.panel')._obj, 1.18),
   keepDraw: e => { keepDraw = !keepDraw; try { localStorage.setItem('skv-keepdraw', keepDraw ? '1' : ''); } catch {} e.textContent = 'Keep drawings: ' + (keepDraw ? 'On' : 'Off'); },
   penMode: e => { penLine = !penLine; e.textContent = penLine ? '／ Line' : '✎ Free'; toast(penLine ? 'Line: pinch at start, move, let go at end' : 'Free drawing'); },
@@ -965,6 +1004,7 @@ function restoreLayout(){
 /* ---------- touch mode: lay one screen flat so finger taps reach the player inside it ---------- */
 let flatO = null, flatSaved = null;
 function flatOn(o){
+  if (vr){ toast('Touch mode is not available in VR mode'); return; }
   if (flatO) flatOff();
   flatO = o; o.element.hidden = false; hideRing(); toggleMenu(false);
   const camEl = css.domElement.firstChild.firstChild, el = o.element;
@@ -1018,6 +1058,109 @@ function snapshot(){
   };
 }
 
+/* ---------- VR mode: phone in a headset (split screen, one picture per eye) ----------
+   Left half = the normal app squeezed into half the width (W is half the screen).
+   Right half = a live copy: canvases are copied every frame, the 3D screens are drawn a second time by a
+   second CSS3D renderer from mirrored copies of the panels, and the HUD / menu is mirrored. */
+function makeMirror(root, skipRootStyle){
+  const map = new WeakMap();
+  const link = (a, b) => { map.set(a, b); for (let x = a.firstChild, y = b.firstChild; x && y; x = x.nextSibling, y = y.nextSibling) link(x, y); };
+  const copy = root.cloneNode(true); link(root, copy);
+  const mo = new MutationObserver(list => {
+    for (const m of list){
+      const c = map.get(m.target); if (!c) continue;
+      if (m.type === 'attributes'){
+        if (skipRootStyle && m.target === root && m.attributeName === 'style') continue;   // the 3D renderer owns the panel's transform
+        const v = m.target.getAttribute(m.attributeName);
+        v === null ? c.removeAttribute(m.attributeName) : c.setAttribute(m.attributeName, v);
+      } else if (m.type === 'characterData'){ c.nodeValue = m.target.nodeValue; }
+      else {
+        while (c.firstChild) c.removeChild(c.firstChild);
+        for (let n = m.target.firstChild; n; n = n.nextSibling){ const k = n.cloneNode(true); link(n, k); c.appendChild(k); }
+      }
+    }
+  });
+  mo.observe(root, {subtree: true, childList: true, attributes: true, characterData: true});
+  return {copy, map, stop: () => mo.disconnect()};
+}
+async function wakeOn(){
+  try {
+    if (vr && !wake && navigator.wakeLock){
+      const w = await navigator.wakeLock.request('screen');
+      if (!vr){ w.release(); return; }
+      wake = w; w.addEventListener('release', () => { if (wake === w) wake = null; });
+    }
+  } catch {}
+}
+function wakeOff(){ try { wake && wake.release(); } catch {} wake = null; }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && vr) wakeOn(); });
+function vrYtSync(hard){
+  if (!vrYt) return;
+  const playing = ytState === 1;
+  if (playing && vrState !== 1) ytCmdTo(vrYt, 'playVideo');
+  else if (!playing && vrState === 1) ytCmdTo(vrYt, 'pauseVideo');
+  const drift = Math.abs(vrTime - ytTime);
+  if (hard ? drift > .5 : (playing && vrState === 1 && drift > 1.5)) ytCmdTo(vrYt, 'seekTo', [ytTime, true]);
+}
+function vrStart(){
+  eyeR.hidden = false;
+  scene2 = new THREE.Scene(); css2 = new CSS3DRenderer(); css2.setSize(W, H); world2.appendChild(css2.domElement);
+  vrPairs = []; vrCanv = []; vrMirrors = []; vrTime = 0; vrState = -1; vrSyncT = performance.now();
+  for (const o of panels){
+    const m = makeMirror(o.element, true); vrMirrors.push(m);
+    const o2 = new CSS3DObject(m.copy); scene2.add(o2); vrPairs.push([o, o2]);
+    const a = o.element.querySelectorAll('canvas'), b = m.copy.querySelectorAll('canvas');
+    a.forEach((src, i) => { if (b[i]) vrCanv.push([src, b[i].getContext('2d'), o.element]); });
+    if (o === vid){
+      vrYt = m.copy.querySelector('.yt');
+      vrYt.addEventListener('load', () => {
+        try { vrYt.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), '*'); } catch {}
+        setTimeout(() => vrYtSync(true), 1200);
+      });
+    }
+  }
+  const hud = $('#hud'), hm = makeMirror(hud, false); vrMirrors.push(hm);
+  eyeR.appendChild(hm.copy);
+  vrMenuC = hm.map.get(menu);
+  vrInputs = [...hud.querySelectorAll('input')].map(s => [s, hm.map.get(s)]);
+  cam2.srcObject = cam.srcObject; cam2.play().catch(() => {});
+  wakeOn();
+}
+function vrStop(){
+  vrMirrors.forEach(m => m.stop()); vrMirrors = [];
+  vrPairs = []; vrCanv = []; vrInputs = []; vrMenuC = null; vrYt = null;
+  if (scene2){ scene2.clear(); scene2 = null; }
+  css2 = null; world2.textContent = '';
+  const h = eyeR.querySelector('#hud'); if (h) h.remove();
+  cam2.srcObject = null; eyeR.hidden = true;
+  wakeOff();
+}
+function setVR(on){
+  if (on === vr) return;
+  if (on && flatO) flatOff();
+  vr = on; document.body.classList.toggle('vr', on);
+  $('#bVr').textContent = 'VR mode: ' + (on ? 'On' : 'Off');
+  $('#bVr').classList.toggle('sel', on); $('#vrBtn').classList.toggle('sel', on);
+  try { if (on) { goFull(); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } else if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch {}
+  resize();
+  if (on) vrStart(); else vrStop();
+  toast(on ? 'VR on. Turn the phone sideways and slide it into your headset' : 'VR off');
+}
+function vrFrame(now){
+  const op = cam.style.opacity; if (cam2.style.opacity !== op) cam2.style.opacity = op;
+  const dp = env.style.display; if (env2.style.display !== dp) env2.style.display = dp;
+  for (const [a, b] of vrPairs){ b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); }
+  css2.render(scene2, camera);
+  if (world === 'space') e2x.drawImage(env, 0, 0, env2.width, env2.height);
+  g2x.clearRect(0, 0, gl2.width, gl2.height); g2x.drawImage(gl.domElement, 0, 0, gl2.width, gl2.height);
+  f2x.clearRect(0, 0, fx2.width, fx2.height); f2x.drawImage(fxc, 0, 0, fx2.width, fx2.height);
+  h2x.clearRect(0, 0, hc2.width, hc2.height); h2x.drawImage(hc, 0, 0, hc2.width, hc2.height);
+  for (const [src, x, el] of vrCanv) if (!el.hidden) x.drawImage(src, 0, 0);
+  if (vrMenuC && vrMenuC.scrollTop !== menu.scrollTop) vrMenuC.scrollTop = menu.scrollTop;
+  if (++vrTick % 20 === 0) for (const [s, d] of vrInputs) if (d.value !== s.value) d.value = s.value;
+  if (now - vrSyncT > 3000){ vrSyncT = now; vrYtSync(false); }
+}
+
 /* ---------- main loop ---------- */
 let prev = performance.now();
 function loop(now){
@@ -1029,6 +1172,7 @@ function loop(now){
   if (world === 'space') drawEnv();
   drawFx(dt);
   gl.render(glScene, camera); if (!flatO) css.render(scene, camera);
+  if (vr){ try { vrFrame(now); } catch (err) { console.error('VR frame', err); } }
   if (now - fpsT > 1000){
     fps = frames; frames = 0; fpsT = now;
     $('#dot').classList.toggle('ok', tips.length > 0);
@@ -1042,9 +1186,23 @@ addEventListener('pointerdown', e => { if (mode === 'game') touchTip = [e.client
 addEventListener('pointermove', e => { if (touchTip) touchTip = [e.clientX, e.clientY]; });
 addEventListener('pointerup', () => { touchTip = null; });
 
+/* ---------- always full screen ----------
+   Browsers only allow this from a tap, so it is requested on Start and again on the next tap whenever it was left.
+   iPhone Safari has no fullscreen API for web pages: there, Share -> Add to Home Screen and open it from the icon. */
+const fsNow = () => document.fullscreenElement || document.webkitFullscreenElement;
+function goFull(){
+  const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!f || fsNow()) return;
+  try { const p = f.call(el, {navigationUI: 'hide'}); if (p && p.catch) p.catch(() => {}); } catch {}
+}
+addEventListener('click', goFull, true);
+addEventListener('touchend', goFull, true);
+for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => setTimeout(resize, 150));
+
 /* ---------- start ---------- */
 $('#go').addEventListener('click', async () => {
   const stEl = $('#st'), st = t => stEl.textContent = t;
+  goFull();
   $('#go').disabled = true;
   try {
     if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')
