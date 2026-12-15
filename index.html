@@ -1,1231 +1,2496 @@
 <!DOCTYPE html>
+2
 <html lang="en">
+3
 <head>
+4
 <meta charset="utf-8">
+5
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+6
 <meta name="apple-mobile-web-app-capable" content="yes">
+7
 <meta name="mobile-web-app-capable" content="yes">
+8
+
+
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+9
 <meta name="theme-color" content="#000000">
+10
 <title>SK Vision</title>
+11
 <style>
+12
 /* VOICE: playful tech demo, Quest-like calm glass
+13
    IDEA: a mixed-reality headset home screen living in your room
+14
    PICTURE: floating glass screens + real 3D objects over the live camera, ghost hands
+15
    COLOUR and TYPE: near-black glass, white ink, cyan #5ee0ff accent; system UI font
+16
    LAYOUT: full-bleed camera, 3D panels, small HUD chip + menu sheet + tool bars */
+17
 :root{--acc:#5ee0ff;--glass:rgba(18,20,28,.78);--ink:#f4f7ff}
+18
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+19
 html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+20
 #cam,#env,#gl,#fx,#hands{position:fixed;inset:0;width:100%;height:100%}
+21
 #cam{object-fit:cover;transition:opacity .5s}
+22
 #env{display:none}
+23
 #gl,#fx,#hands{pointer-events:none}
+24
 #gl{z-index:3}#fx{z-index:4}#hands{z-index:5}
+25
 #world{position:fixed;inset:0;z-index:2}
+26
 #world>div{pointer-events:none}
-.panel{pointer-events:auto;touch-action:none;background:var(--glass);border:1px solid rgba(255,255,255,.14);border-radius:26px;padding:14px;color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.45);outline:3px solid transparent;outline-offset:4px;transition:outline-color .15s}
+27
+.panel{pointer-events:auto;touch-action:none;background:var(--glass);border:1px solid rgba(255,255,255,.14);border-radius:26px;padding:14px;color:var(--ink);outline:3px solid transparent;outline-offset:4px;transition:outline-color .15s}
+28
 .panel.aim{outline-color:rgba(94,224,255,.45)}
+29
 .panel.held{outline-color:var(--acc)}
+30
 .panel[hidden]{display:none}
-.scr{border-radius:16px;overflow:hidden;background:#000;aspect-ratio:16/9}
+31
+.scr{overflow:hidden;background:#000;aspect-ratio:16/9}
+32
 .scr{transform:translateZ(0);-webkit-backface-visibility:hidden;backface-visibility:hidden}
+33
 .scr iframe{width:100%;height:100%;border:0;display:block}
+34
 .scr canvas{width:100%;height:100%;display:block;background:#000}
+35
 .grab{height:34px;display:flex;align-items:center;justify-content:center}
+36
 .grab::after{content:"";width:150px;height:9px;border-radius:9px;background:rgba(255,255,255,.4)}
+37
 .held .grab::after{background:var(--acc)}
+38
 .bar{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+39
 button{font:600 18px/1 inherit;color:var(--ink);background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:999px;min-height:54px;padding:0 20px;cursor:pointer;transition:transform .12s,background .12s}
+40
 button.hover{background:rgba(94,224,255,.25);border-color:var(--acc)}
+41
 button.flash{transform:scale(.92);background:var(--acc);color:#001018}
+42
 .wbar,.wlinks{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+43
 .wbar{margin-bottom:10px}.wlinks{margin-top:10px}
+44
 .btn{display:inline-flex;align-items:center;font:600 18px/1 inherit;color:var(--ink);text-decoration:none;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.16);border-radius:999px;min-height:54px;padding:0 20px}
-.wbox{position:relative;height:540px;border-radius:16px;overflow:hidden;background:#fff}
+45
+.wbox{position:relative;height:540px;overflow:hidden;background:#fff}
+46
 .wbox iframe{position:relative;z-index:1;width:100%;height:100%;border:0;display:block;background:transparent}
+47
 .wtip{position:absolute;inset:auto 16px 16px;z-index:0;color:#334;font-size:17px;text-align:center}
+48
 .info h2{margin:2px 4px 10px;font-size:24px;line-height:1.1}
+49
 .info p{margin:0 4px 9px;font-size:17px;color:#cdd5ea}
+50
 .info b{color:var(--acc)}
+51
 .clk{display:grid;gap:2px;padding:6px 10px}.clk b{font-size:64px;line-height:1;font-weight:700;letter-spacing:-.03em}.clk span{font-size:19px;color:#cdd5ea}
+52
 .wx{display:grid;gap:6px;padding:4px 8px}
+53
 .wxTop{display:flex;align-items:center;justify-content:space-between}
+54
 .wxTop b{font-size:64px;line-height:1;font-weight:700;letter-spacing:-.03em}
+55
 .wxTop span{font-size:54px;line-height:1}
+56
 #wxC{font-size:20px;font-weight:600}
+57
 .sub{font-size:16px;color:#aab4cc}
+58
 .hrs{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:6px;text-align:center;font-size:15px;color:#cdd5ea}
+59
 .hrs div{background:rgba(255,255,255,.07);border-radius:12px;padding:6px 0}
+60
 .hrs i{display:block;font-style:normal;font-size:22px}
+61
 #hud{position:fixed;inset:0;z-index:6;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) 14px max(14px,env(safe-area-inset-bottom))}
+62
 #chip{display:inline-flex;gap:10px;align-items:center;background:rgba(0,0,0,.5);border-radius:999px;padding:7px 14px;font-size:13px;color:#dfe6f5}
+63
 #chip i{width:9px;height:9px;border-radius:50%;background:#ff5d6c;display:inline-block}
+64
 #chip i.ok{background:#3dff9a}
+65
 #menuBtn{pointer-events:auto;position:absolute;right:14px;bottom:max(18px,env(safe-area-inset-bottom));background:var(--glass);min-height:60px;padding:0 26px}
+66
 #menu{pointer-events:auto;position:absolute;left:12px;right:12px;bottom:max(92px,calc(env(safe-area-inset-bottom) + 82px));background:var(--glass);border:1px solid rgba(255,255,255,.14);border-radius:26px;padding:16px;display:grid;gap:10px;max-width:520px;margin:auto;max-height:calc(100% - 150px);overflow:auto}
+67
 #menu[hidden],.tbar[hidden],#ring[hidden],#shot[hidden]{display:none}
+68
 .hudb{pointer-events:auto;position:absolute;bottom:max(18px,env(safe-area-inset-bottom));background:var(--glass);min-height:60px;width:62px;padding:0;font-size:24px}
+69
 #shot{pointer-events:auto;position:absolute;inset:0;background:rgba(0,0,0,.88);display:grid;place-content:center;gap:12px;padding:24px;text-align:center;z-index:3}
+70
 #shot img{max-width:84vw;max-height:66vh;border-radius:18px;border:1px solid rgba(255,255,255,.3);-webkit-touch-callout:default}
+71
 #shot p{margin:0;color:#cdd5ea}
+72
 .pctl{position:absolute;top:-92px;right:10px;display:flex;gap:12px}
+73
 .pctl button{width:80px;min-height:80px;padding:0;font-size:40px;background:var(--glass)}
+74
 #flatBar{top:auto;bottom:max(92px,calc(env(safe-area-inset-bottom) + 84px))}
+75
 #ring{position:absolute;left:0;top:0;width:0;height:0;pointer-events:auto;will-change:transform}
+76
 .app{position:absolute;width:58px;height:58px;margin:-29px 0 0 -29px;min-height:0;padding:0;border-radius:50%;font-size:26px;border:2px solid rgba(255,255,255,.3);color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.4);animation:pop .35s cubic-bezier(.2,1.4,.4,1) both}
+77
 .app span{display:none;position:absolute;top:64px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;white-space:nowrap;text-shadow:0 1px 4px #000}
+78
 .rclose{width:52px;height:52px;margin:-26px 0 0 -26px;font-size:22px}
+79
 .app.hover{transform:scale(1.18);border-color:#fff;z-index:2}.app.hover span{display:block;font-size:15px;background:rgba(0,0,0,.7);padding:3px 8px;border-radius:8px}
+80
 @keyframes pop{from{transform:scale(0);opacity:0}}
+81
 .kout{min-height:60px;background:rgba(0,0,0,.45);border-radius:14px;padding:14px 18px;font-size:26px;margin-bottom:10px;display:flex;align-items:center;overflow:hidden;white-space:nowrap}
+82
 .kcar{display:inline-block;width:2px;height:30px;background:var(--acc);margin-left:2px;animation:blink 1s steps(1) infinite}
+83
 @keyframes blink{50%{opacity:0}}
+84
 .krow{display:flex;gap:6px;justify-content:center;margin-bottom:6px}
+85
 .key{min-width:62px;min-height:62px;padding:0;font-size:24px;border-radius:14px}
+86
 .key.wide{min-width:260px;font-size:18px}
+87
 .kgo{background:var(--acc);color:#001018}
+88
 .krow button:not(.key){min-height:56px}
+89
 #menu h3{margin:4px 0 0;font-size:15px;color:#aab4cc;font-weight:600}
+90
 .row{display:flex;gap:8px;flex-wrap:wrap}
+91
 button.sel{border-color:var(--acc);color:var(--acc)}
+92
 #url,#wurl,#castCode{flex:1;min-width:0;font:16px inherit;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);border-radius:14px;padding:0 14px;min-height:54px}
+93
 .tbar{pointer-events:auto;position:absolute;left:12px;right:12px;top:max(56px,calc(env(safe-area-inset-top) + 46px));display:flex;gap:8px;flex-wrap:wrap;justify-content:center;background:var(--glass);border-radius:22px;padding:10px;max-width:520px;margin:auto}
+94
 .sw{width:54px;padding:0;border:3px solid rgba(255,255,255,.25)}
+95
 .sw.sel{border-color:#fff}
+96
 #score{font:700 22px/54px inherit;padding:0 10px}
+97
 #toast{position:absolute;left:50%;top:130px;transform:translateX(-50%);background:rgba(0,0,0,.75);padding:10px 16px;border-radius:14px;font-size:15px;opacity:0;transition:opacity .3s;width:max-content;max-width:88vw;text-align:center}
+98
 #start{position:fixed;inset:0;z-index:9;display:grid;place-items:center;padding:24px;background:radial-gradient(120% 80% at 50% 0%,#12324a 0%,#05070c 60%)}
+99
 #start .card{max-width:440px;text-align:left}
+100
 #start h1{font-size:46px;line-height:1.02;margin:0 0 12px;letter-spacing:-.02em}
+101
 #start h1 span{color:var(--acc)}
+102
 #start p{color:#c3cce0;margin:0 0 14px;font-size:17px}
+103
 #start ul{margin:0 0 22px;padding-left:20px;color:#c3cce0}
+104
 #go{width:100%;min-height:58px;font-size:19px;background:var(--acc);color:#001018;border:0}
+105
 #st{margin-top:14px;font-size:15px;color:#9fe9ff;min-height:22px}
+106
 /* VR headset mode: left half = the real app, right half (#eyeR) = a live copy for the other eye */
+107
 body.vr>#cam,body.vr>#env,body.vr>#gl,body.vr>#fx,body.vr>#hands{width:50%}
+108
 body.vr>#world,body.vr>#hud{right:50%}
+109
 #eyeR{position:fixed;top:0;bottom:0;left:50%;right:0;z-index:7;overflow:hidden;background:#000;transform:translateZ(0);pointer-events:none}
+110
 #eyeR[hidden]{display:none}
+111
 #eyeR *{pointer-events:none!important}
+112
 #eyeR>video,#eyeR>canvas,#eyeR>#world2{position:absolute;inset:0;width:100%;height:100%}
+113
 #cam2{object-fit:cover;transition:opacity .5s}
+114
 #env2{display:none}
+115
 #world2{z-index:2}#gl2{z-index:3}#fx2{z-index:4}#hands2{z-index:5}
+116
 #vrRot{display:none;position:fixed;inset:0;z-index:8;background:rgba(5,7,12,.97);place-content:center;justify-items:center;gap:14px;text-align:center;padding:24px}
+117
 #vrRot span{color:#cdd5ea}
+118
 @media (orientation:portrait){body.vr #vrRot{display:grid}}
+119
 </style>
+120
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+121
 </head>
+122
 <body>
+123
 <video id="cam" playsinline muted autoplay></video>
+124
 <canvas id="env"></canvas>
+125
 <canvas id="gl"></canvas>
+126
 <div id="world"></div>
+127
 <canvas id="fx"></canvas>
+128
 <canvas id="hands"></canvas>
+129
 
+130
 <div id="hud">
+131
   <div id="chip"><i id="dot"></i><span id="chipT">Starting…</span></div>
+132
   <div class="tbar" id="drawBar" hidden>
+133
     <button class="sw sel" data-act="col" data-c="#5ee0ff" style="background:#5ee0ff"></button>
+134
     <button class="sw" data-act="col" data-c="#ff4f9a" style="background:#ff4f9a"></button>
+135
     <button class="sw" data-act="col" data-c="#ffd23f" style="background:#ffd23f"></button>
+136
     <button class="sw" data-act="col" data-c="#7dff6a" style="background:#7dff6a"></button>
+137
     <button data-act="penMode" id="penB">✎ Free</button><button data-act="undo">Undo</button><button data-act="clearDraw">Clear</button><button data-act="exitMode">Done</button>
+138
   </div>
+139
   <div class="tbar" id="flatBar" hidden><span style="align-self:center;padding:0 8px;font-weight:600">Touch mode: tap inside the player with your finger</span><button data-act="flatOff" class="kgo">Done</button></div>
+140
   <div class="tbar" id="gameBar" hidden>
+141
     <span id="score">0 · 60s</span><button data-act="exitMode">Quit game</button>
+142
   </div>
+143
   <div id="toast"></div>
+144
   <div id="ring" hidden></div>
+145
   <div id="menu" hidden>
+146
     <h3>Headset</h3>
+147
     <div class="row"><button data-act="vr" id="bVr">VR mode: Off</button></div>
+148
     <h3>Play</h3>
+149
     <div class="row"><button data-act="draw">Air draw</button><button data-act="game">Pop game</button><button data-act="obj">Add 3D object</button><button data-act="stHere">Stocks</button></div>
+150
     <h3>World</h3>
+151
     <div class="row"><button data-act="room" id="bRoom" class="sel">My room</button><button data-act="space" id="bSpace">Space</button></div>
+152
     <h3>PS5 cast</h3>
+153
     <div class="row"><input id="castCode" placeholder="4-digit code from Mac" inputmode="numeric" maxlength="4" autocomplete="off"><button data-act="castGo">Connect</button></div>
+154
     <h3>Browser</h3>
+155
     <div class="row"><input id="wurl" placeholder="Website or search" inputmode="url" autocomplete="off" autocapitalize="off"><button data-act="wOpenUrl">Open</button></div>
+156
     <h3>Screens</h3>
+157
     <div class="row"><button data-act="recenter">Bring all here</button><button data-act="wx" id="bWx">Hide weather</button><button data-act="clearObj">Remove 3D objects</button><button data-act="skel">Hide hands</button><button data-act="swapLR">Swap left/right</button><button data-act="resetLayout">Reset layout</button><button data-act="beep">Sound test</button></div>
+158
     <h3>Drawings</h3>
+159
     <div class="row"><button data-act="clearDraw">Clear drawings</button><button data-act="keepDraw" id="bKeep">Keep drawings: Off</button></div>
+160
     <h3>Play a YouTube link</h3>
+161
     <div class="row"><input id="url" placeholder="Paste a YouTube link" inputmode="url" autocomplete="off"><button data-act="load">Play</button></div>
+162
     <div class="row"><button data-act="close">Close menu</button></div>
+163
   </div>
+164
   <button id="menuBtn" data-act="menu">Menu</button>
+165
   <button id="shotBtn" class="hudb" data-act="snap" style="left:14px">📸</button>
+166
   <button id="sndBtn" class="hudb" data-act="sound" style="left:88px">🔊</button>
+167
   <button id="vrBtn" class="hudb" data-act="vr" style="left:162px;font-size:20px;font-weight:700">VR</button>
+168
   <div id="shot" hidden><img id="shotImg" alt="SK Vision snapshot"><p>Long-press the picture to save it to Photos</p>
+169
     <div class="row" style="justify-content:center"><button id="shareB">Share</button><button data-act="shotClose">Close</button></div></div>
+170
 </div>
+171
 
+172
 <div id="start">
+173
   <div class="card">
+174
     <h1>SK <span>Vision</span></h1>
-    <p>Your iPhone as a mini mixed-reality headset. Camera passthrough, hand tracking, floating screens, 3D objects and games, all in the browser.</p>
+175
+    <p>Your Android phone as a mini mixed-reality headset. Camera passthrough, hand tracking, floating screens, 3D objects and games, all in the browser.</p>
+176
     <ul>
-      <li>Open this in Safari and allow camera, motion and location (for weather)</li>
+177
+      <li>Open this in Chrome on your Android phone and allow camera, motion and location (for weather)</li>
+178
       <li>Hold the phone in one hand, keep your other hand in front of the back camera</li>
+179
       <li>Good light makes hand tracking much better</li>
+180
     </ul>
+181
     <button id="go">Start</button>
+182
     <div id="st"></div>
+183
   </div>
+184
 </div>
+185
 
+186
 <div id="eyeR" hidden>
+187
   <video id="cam2" playsinline muted autoplay></video>
+188
   <canvas id="env2"></canvas>
+189
   <div id="world2"></div>
+190
   <canvas id="gl2"></canvas>
+191
   <canvas id="fx2"></canvas>
+192
   <canvas id="hands2"></canvas>
+193
 </div>
+194
 <div id="vrRot"><b style="font-size:26px">Turn your phone sideways</b><span>Then slide it into your VR headset</span><div><button data-act="vr">Exit VR mode</button></div></div>
+195
 
+196
 <script type="module">
+197
 import * as THREE from 'three';
+198
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
+199
 {
+200
 const $ = s => document.querySelector(s);
+201
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
+202
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
+203
 /* VR (headset) mode state. The right eye is a live copy of the left eye, see the VR section below. */
+204
 const eyeR = $('#eyeR'), cam2 = $('#cam2'), env2 = $('#env2'), gl2 = $('#gl2'), fx2 = $('#fx2'), hc2 = $('#hands2'), world2 = $('#world2');
+205
 const e2x = env2.getContext('2d'), g2x = gl2.getContext('2d'), f2x = fx2.getContext('2d'), h2x = hc2.getContext('2d');
+206
 let vr = false, css2 = null, scene2 = null, vrPairs = [], vrCanv = [], vrMirrors = [], vrYt = null, vrTime = 0, vrState = -1, vrSyncT = 0, vrInputs = [], vrMenuC = null, vrTick = 0, wake = null;
+207
+let glHad = false, glDrew = false, fxHad = false, fxDrew = false, envDirty = true, nextDet = 0, rf = 0, rfps = 0, pk = {x: -99, y: -99, t: 0, b: null};
+208
+const envQ = new THREE.Quaternion();
+209
 let W = vr ? innerWidth / 2 : innerWidth, H = innerHeight;
-const DPR = Math.min(devicePixelRatio || 1, 2);
+210
+const DPR = 1;                                              // 2D overlay layers (hands, drawings, space): 1 pixel per CSS pixel is plenty and much faster
+211
+const GPR = Math.min(devicePixelRatio || 1, 1.5);           // 3D objects
+212
+const SDPR = Math.min(devicePixelRatio || 1, 2);            // snapshots
+213
 const UP = new THREE.Vector3(0, 1, 0);
+214
 
+215
 /* ---------- renderers: CSS3D for screens, WebGL for 3D objects ---------- */
+216
 const camera = new THREE.PerspectiveCamera(66, W / H, 1, 20000);
+217
 const scene = new THREE.Scene(), glScene = new THREE.Scene();
+218
 const css = new CSS3DRenderer(); $('#world').appendChild(css.domElement);
-const gl = new THREE.WebGLRenderer({canvas: $('#gl'), alpha: true, antialias: true});
-gl.setPixelRatio(DPR); gl.setClearColor(0x000000, 0);
+219
+const gl = new THREE.WebGLRenderer({canvas: $('#gl'), alpha: true, antialias: true, powerPreference: 'high-performance'});
+220
+gl.setPixelRatio(GPR); gl.setClearColor(0x000000, 0);
+221
 glScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
+222
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(800, 1600, 900); glScene.add(sun);
+223
 function resize(){
+224
+  envDirty = true;
+225
   W = vr ? innerWidth / 2 : innerWidth; H = innerHeight;   // in VR mode the app lives in one eye = half the screen
+226
   camera.aspect = W / H; camera.updateProjectionMatrix();
+227
   css.setSize(W, H); if (css2) css2.setSize(W, H); gl.setSize(W, H, false);
+228
   for (const c of [hc, env, fxc, env2, gl2, fx2, hc2]){ c.width = W * DPR; c.height = H * DPR; }
+229
   for (const x of [hx, ex, fx]) x.setTransform(DPR, 0, 0, DPR, 0, 0);
+230
 }
+231
 addEventListener('resize', resize); addEventListener('orientationchange', () => setTimeout(resize, 300)); resize();
+232
 const focal = () => (H / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+233
 
+234
 /* ---------- phone motion -> camera direction ---------- */
+235
 let ori = null, motionOK = false;
+236
 const qT = new THREE.Quaternion(), qz = new THREE.Quaternion(), E = new THREE.Euler();
+237
 const q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), Z = new THREE.Vector3(0, 0, 1);
+238
 addEventListener('deviceorientation', e => { if (e.alpha != null) ori = e; });
+239
 function updCam(){
+240
   if (ori){
+241
     const d = Math.PI / 180, so = ((screen.orientation && screen.orientation.angle) || window.orientation || 0) * d;
+242
     E.set(ori.beta * d, ori.alpha * d, -ori.gamma * d, 'YXZ');
+243
     qT.setFromEuler(E); qT.multiply(q1); qT.multiply(qz.setFromAxisAngle(Z, -so));
+244
     if (camera.quaternion.angleTo(qT) > 0.004) camera.quaternion.slerp(qT, 0.4);
+245
   }
+246
   camera.updateMatrixWorld();
+247
 }
+248
 const tv = new THREE.Vector3();
+249
 function scrOf(v){ tv.copy(v).project(camera); return [(tv.x + 1) / 2 * W, (1 - tv.y) / 2 * H, tv.z]; }
+250
 function rayDir(x, y){ return new THREE.Vector3(x / W * 2 - 1, -(y / H) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize(); }
+251
 function fwd(){ return new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); }
+252
 function flatFwd(){ const f = fwd(); f.y *= 0.5; return f.normalize(); }
+253
 
+254
 /* ---------- floating screens ---------- */
+255
 const panels = [];
+256
 function makePanel(html, w, cls, dist){
+257
   const el = document.createElement('div');
+258
   el.className = 'panel ' + (cls || ''); el.style.width = w + 'px'; el.innerHTML = html;
+259
   const o = new CSS3DObject(el); o.userData.dist = dist || 1600; el._obj = o; scene.add(o); panels.push(o); return o;
+260
 }
+261
 const q = (o, s) => o.element.querySelector(s);
+262
 const vid = makePanel(`
+263
   <div class="scr"><iframe class="yt" referrerpolicy="strict-origin-when-cross-origin" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe></div>
+264
   <div class="grab"></div>
+265
   <div class="bar">
+266
     <button data-act="back">−10s</button><button data-act="play" class="playB">Play</button><button data-act="fwd">+10s</button>
+267
     <button data-act="flat" data-p="vid">👆 Touch</button><button data-act="mute" class="muteB">Sound on</button><button data-act="closer">Bigger</button><button data-act="farther">Smaller</button>
+268
   </div>`, 760, '', 1950);
+269
 const info = makePanel(`
+270
   <h2>Hand controls</h2>
+271
   <p><b>Point</b> your index finger at a button and hold still to click</p>
+272
   <p><b>Pinch</b> thumb + index also clicks</p>
+273
   <p><b>Pinch + hold</b> on a screen to move it, on a 3D object to spin it</p>
+274
   <p><b>Both hands pinching</b>, pull apart to resize</p>
+275
   <p><b>Open palm, hold still</b> for the menu</p>`, 400, 'info');
+276
 const web = makePanel(`
+277
   <div class="wbar"><button data-act="wBack">Back</button><button data-act="wReload">Reload</button>
-    <a class="btn wOpen" target="_blank" rel="noopener">Open in Safari</a><button data-act="flat" data-p="web">👆 Touch</button><button data-act="wClose">Close</button></div>
-  <div class="wbox"><iframe class="wf" referrerpolicy="no-referrer"></iframe><div class="wtip">Blank page? That site blocks being opened inside other apps. Tap "Open in Safari".</div></div>
+278
+    <a class="btn wOpen" target="_blank" rel="noopener">Open in Chrome</a><button data-act="flat" data-p="web">👆 Touch</button><button data-act="wClose">Close</button></div>
+279
+  <div class="wbox"><iframe class="wf" referrerpolicy="no-referrer"></iframe><div class="wtip">Blank page? That site blocks being opened inside other apps. Tap "Open in Chrome".</div></div>
+280
   <div class="wlinks">${[['Wikipedia','https://en.m.wikipedia.org/wiki/Virtual_reality'],['Maps','https://maps.google.com/maps?q=Coimbatore&output=embed'],['OpenStreetMap','https://www.openstreetmap.org/export/embed.html?bbox=76.90,10.98,77.02,11.06&layer=mapnik'],['Hacker News','https://news.ycombinator.com/'],['Example','https://example.com/']]
+281
     .map(([n, u]) => `<button data-act="wGo" data-u="${u}">${n}</button>`).join('')}</div>`, 720, 'webp', 1300);
+282
 web.element.hidden = true;
+283
 const KROWS = ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+284
 const kb = makePanel(`<div class="kout"><span class="ktext"></span><i class="kcar"></i></div>
+285
   ${KROWS.map(r => `<div class="krow">${[...r].map(c => `<button class="key" data-act="key" data-k="${c}">${c}</button>`).join('')}</div>`).join('')}
+286
   <div class="krow"><button class="key" data-act="key" data-k=".">.</button><button class="key" data-act="key" data-k="/">/</button><button class="key wide" data-act="key" data-k=" ">space</button><button class="key" data-act="key" data-k="-">-</button><button class="key" data-act="bksp">⌫</button></div>
+287
   <div class="krow"><button data-act="kClear">Clear</button><button data-act="kGo" class="kgo">Search / Go</button><button data-act="kYT">Play YT link</button><button data-act="kStock">Stock chart</button><button data-act="kClose">Close</button></div>`, 760, 'kbp', 1350);
+288
 kb.element.hidden = true;
+289
 const PLAYLISTS = [['Top Hits', '37i9dQZF1DXcBWIGoYBM5M'], ['Top 50 India', '37i9dQZEVXbLZ52XmnySJg'], ['Top 50 Global', '37i9dQZEVXbMDoHDwVN2tF'], ['Lofi beats', '37i9dQZF1DWWQRwui0ExPn']];
+290
 const sp = makePanel(`
+291
   <div class="wbar"><b style="font-size:22px;align-self:center;margin-right:auto;padding-left:6px">♫ Spotify</b><button data-act="flat" data-p="sp">👆 Touch</button><button data-act="spClose">Close</button></div>
+292
   <div class="wbox" style="height:380px;background:#121212"><div class="spHost"></div></div>
+293
   <div class="bar" style="margin-top:10px"><button data-act="spBack">−15s</button><button data-act="spToggle" class="spPlay">Play</button><button data-act="spFwd">+15s</button></div>
+294
   <div class="wlinks">${PLAYLISTS.map(([n, id]) => `<button data-act="spList" data-id="${id}">${n}</button>`).join('')}</div>`, 720, 'spp', 1300);
+295
 sp.element.hidden = true;
+296
 let spCtl = null, spPaused = true, spPos = 0, spQueued = null;
+297
 function spInit(){
+298
   if (window._spLoading) return; window._spLoading = true;
+299
   window.onSpotifyIframeApiReady = api => {
+300
     const host = q(sp, '.spHost');
+301
     api.createController(host, {uri: 'spotify:playlist:' + PLAYLISTS[0][1], width: '100%', height: '380'}, c => {
+302
       spCtl = c;
+303
       c.addListener('playback_update', e => { spPaused = e.data.isPaused; spPos = e.data.position / 1000; q(sp, '.spPlay').textContent = spPaused ? 'Play' : 'Pause'; });
+304
       if (spQueued){ c.loadUri(spQueued); spQueued = null; }
+305
     });
+306
   };
+307
   const sc = document.createElement('script'); sc.src = 'https://open.spotify.com/embed/iframe-api/v1'; sc.async = true;
+308
   sc.onerror = () => toast('Spotify could not load right now'); document.head.appendChild(sc);
+309
 }
+310
 /* PS5 cast: Mac (PS Remote Play window) -> WebRTC -> this screen */
+311
 const ps = makePanel(`
+312
   <div class="wbar"><b style="font-size:22px;align-self:center;margin-right:auto;padding-left:6px">🎮 PS5</b>
+313
     <button data-act="psCode">Enter code</button><button data-act="gameMode" class="gmB">⚡ Game mode</button><button data-act="psUnmute" class="psSnd">🔊 Sound</button><button data-act="psClose">Close</button></div>
+314
   <div class="scr"><canvas class="castC" width="1280" height="720"></canvas></div>
+315
   <p class="sub psSt" style="margin:10px 6px 0">On your Mac open <b>raw.githack.com/Sudhakaran7/SK-Vision/main/cast.html</b> (Chrome is best), then Menu → PS5 cast → type the code.</p>`, 960, 'psp', 1950);
+316
 ps.element.hidden = true;
+317
 let castPeer = null;
+318
 /* the stream plays in a tiny hidden <video>; frames are painted onto a canvas in the 3D screen
+319
    (iPhone drops video pictures inside tilted 3D layers, canvases don't have that bug) */
+320
 const castV = document.createElement('video');
+321
 castV.playsInline = true; castV.muted = true; castV.autoplay = true; castV.setAttribute('playsinline', '');
+322
 castV.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:.01;pointer-events:none;z-index:-1';
+323
 document.body.appendChild(castV);
+324
 const castC = q(ps, '.castC'), castX = castC.getContext('2d');
+325
 function paintCast(){
+326
   if (castV.readyState >= 2 && !ps.element.hidden){
+327
     const vw = castV.videoWidth || 16, vh = castV.videoHeight || 9, k = Math.min(1280 / vw, 720 / vh), w = vw * k, h = vh * k;
+328
     castX.fillStyle = '#000'; castX.fillRect(0, 0, 1280, 720);
+329
     castX.drawImage(castV, (1280 - w) / 2, (720 - h) / 2, w, h);
+330
   }
+331
   if (castV.requestVideoFrameCallback) castV.requestVideoFrameCallback(paintCast); else requestAnimationFrame(paintCast);
+332
 }
+333
 const PH = (() => { const h = new URLSearchParams(location.search).get('ph'); if (!h) return {}; const [host, port] = h.split(':'); return {host, port: +port, path: '/', secure: false}; })();
+334
 const psSt = t => { q(ps, '.psSt').textContent = t; };
+335
 function loadScript(src){ return new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = no; document.head.appendChild(sc); }); }
+336
 async function castConnect(code){
+337
   if (!/^\d{4}$/.test(code)) return toast('Type the 4-digit code shown on your Mac');
+338
   front(ps); psSt('Connecting…');
+339
   try { await loadScript('https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js'); } catch { return psSt('Could not load the connection helper. Check your internet'); }
+340
   if (castPeer) castPeer.destroy();
+341
   castPeer = new Peer({...PH, config: {iceServers: [{urls: 'stun:stun.l.google.com:19302'}]}});
+342
   castPeer.on('open', id => {
+343
     const c = castPeer.connect('skvision-cast-' + code, {reliable: true});
+344
     c.on('open', () => { c.send({hello: id}); psSt('Connected to Mac. Waiting for video… (click Start casting on the Mac)'); });
+345
   });
+346
   castPeer.on('call', call => {
+347
     call.answer();
+348
     call.on('stream', st => {
+349
       const lowLag = () => { try { for (const r of call.peerConnection.getReceivers()){ if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0; if ('playoutDelayHint' in r) r.playoutDelayHint = 0; } } catch {} };
+350
       lowLag(); setTimeout(lowLag, 2000);
+351
       const first = !castV.srcObject; castV.srcObject = st; castV.play().catch(() => {}); if (first) paintCast(); psSt('Live 🎮 Tap 🔊 Sound once for audio'); });
+352
     call.on('close', () => psSt('Stream ended. Click Start casting on the Mac again'));
+353
   });
+354
   castPeer.on('error', e => psSt(e.type === 'peer-unavailable' ? 'No Mac found with that code. Check the code on the cast page' : 'Connection problem: ' + e.type));
+355
 }
+356
 function psSound(){ const v = castV; if (!v.srcObject) return false; v.muted = false; v.volume = 1; v.play().catch(() => {}); q(ps, '.psSnd').textContent = '🔊 On'; return true; }
+357
 const SYMS = [['Apple', 'NASDAQ:AAPL'], ['Nvidia', 'NASDAQ:NVDA'], ['Tesla', 'NASDAQ:TSLA'], ['Bitcoin', 'BITSTAMP:BTCUSD'], ['Ethereum', 'BITSTAMP:ETHUSD'], ['USD/INR', 'FX_IDC:USDINR'], ['Gold', 'TVC:GOLD'], ['Crude oil', 'TVC:USOIL']];
+358
 const INDIA = [['NIFTY 50', 'NSE:NIFTY'], ['Bank Nifty', 'NSE:BANKNIFTY'], ['Reliance', 'NSE:RELIANCE'], ['TCS', 'NSE:TCS'], ['HDFC Bank', 'NSE:HDFCBANK']];
+359
 const stocks = makePanel(`
+360
   <div class="wbar"><b class="stTitle" style="font-size:22px;align-self:center;margin-right:auto;padding-left:6px">Markets</b>
+361
     <button data-act="stOverview">Market overview</button><button data-act="stClose">Close</button></div>
+362
   <div class="wbox" style="background:#131722"><iframe class="stf" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>
+363
   <div class="wlinks">${SYMS.map(([n, s]) => `<button data-act="stSym" data-s="${s}" data-n="${n}">${n}</button>`).join('')}</div>
+364
   <p class="sub" style="margin:10px 6px 6px">Indian stocks (NSE/BSE) can't be shown inside other apps. Tap one with your finger to open it in TradingView:</p>
+365
   <div class="wlinks">${INDIA.map(([n, s]) => `<a class="btn" target="_blank" rel="noopener" href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(s)}">${n} ↗</a>`).join('')}</div>`, 760, 'stockp', 1300);
+366
 stocks.element.hidden = true;
+367
 function stockChart(sym, name){
+368
   q(stocks, '.stTitle').textContent = name || sym;
+369
   q(stocks, '.stf').src = 'https://s.tradingview.com/widgetembed/?symbol=' + encodeURIComponent(sym) + '&interval=D&theme=dark&style=1&locale=in&hidesidetoolbar=1&symboledit=1&saveimage=0&withdateranges=1';
+370
 }
+371
 function stockOverview(){
+372
   q(stocks, '.stTitle').textContent = 'Markets';
+373
   const cfg = {colorTheme: 'dark', dateRange: '1D', showChart: true, locale: 'en', isTransparent: false, width: '100%', height: '100%',
+374
     tabs: [{title: 'US', symbols: [{s: 'NASDAQ:AAPL', d: 'Apple'}, {s: 'NASDAQ:NVDA', d: 'Nvidia'}, {s: 'NASDAQ:MSFT', d: 'Microsoft'}, {s: 'NASDAQ:TSLA', d: 'Tesla'}]},
+375
            {title: 'Crypto', symbols: [{s: 'BITSTAMP:BTCUSD', d: 'Bitcoin'}, {s: 'BITSTAMP:ETHUSD', d: 'Ethereum'}]},
+376
            {title: 'Forex & gold', symbols: [{s: 'FX_IDC:USDINR', d: 'USD/INR'}, {s: 'FX:EURUSD', d: 'EUR/USD'}, {s: 'TVC:GOLD', d: 'Gold'}, {s: 'TVC:USOIL', d: 'Crude oil'}]}]};
+377
   q(stocks, '.stf').src = 'https://s.tradingview.com/embed-widget/market-overview/?locale=en#' + encodeURIComponent(JSON.stringify(cfg));
+378
 }
+379
 let kText = '';
+380
 const kShow = () => { q(kb, '.ktext').textContent = kText; };
+381
 function front(o, yOff = 0, yaw = 0){ o.element.hidden = false; toggleMenu(false); const d = fwd().applyAxisAngle(UP, yaw); d.y += yOff; place(o, d.normalize(), o.userData.dist); }
+382
 const webHist = [];
+383
 function openWeb(u, push = true){
+384
   if (!/^https?:\/\//i.test(u)) u = /\.[a-z]{2,}(\/|$)/i.test(u) && !/\s/.test(u) ? 'https://' + u : 'https://en.m.wikipedia.org/w/index.php?search=' + encodeURIComponent(u);
+385
   if (push) webHist.push(u);
-  q(web, '.wf').src = u; q(web, '.wOpen').href = u; toast('Loading… if it stays blank, tap Open in Safari');
+386
+  q(web, '.wf').src = u; q(web, '.wOpen').href = u; toast('Loading… if it stays blank, tap Open in Chrome');
+387
   if (web.element.hidden) front(web);
+388
 }
+389
 const clock = makePanel(`<div class="clk"><b class="t">--:--</b><span class="d"></span></div>`, 330, 'clockp');
+390
 const wx = makePanel(`<div class="wx"><div class="wxTop"><b class="wxT">--°</b><span class="wxI">⛅</span></div>
+391
   <div id="wxC" class="wxC">Getting weather…</div><div class="sub wxL"></div><div class="hrs wxH"></div></div>`, 380, 'wxp');
+392
 
+393
 function tickClock(){
+394
   const d = new Date();
+395
   q(clock, '.t').textContent = d.toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+396
   q(clock, '.d').textContent = d.toLocaleDateString([], {weekday: 'long', day: 'numeric', month: 'short'});
+397
 }
+398
 tickClock(); setInterval(tickClock, 5000);
+399
 
+400
 function place(o, dir, dist){ o.position.copy(dir).normalize().multiplyScalar(dist); o.lookAt(0, 0, 0); }
+401
 function layout(){
+402
   const f = flatFwd();
+403
   place(vid, fwd(), vid.userData.dist);
+404
   place(info, f.clone().applyAxisAngle(UP, -1.3), info.userData.dist);
+405
   place(web, f.clone().applyAxisAngle(UP, -0.7), web.userData.dist);
+406
   place(clock, f.clone().applyAxisAngle(UP, 0.6).add(new THREE.Vector3(0, .22, 0)), clock.userData.dist);
+407
   place(wx, f.clone().applyAxisAngle(UP, 0.6).add(new THREE.Vector3(0, -.2, 0)), wx.userData.dist);
+408
 }
+409
 function resizeP(o, k){ o.userData.dist = THREE.MathUtils.clamp(o.userData.dist * k, 420, 3000); place(o, o.position.clone(), o.userData.dist); }
+410
 
+411
 /* ---------- weather (Open-Meteo, no key) ---------- */
+412
 const WMO = c => c === 0 ? ['☀️', 'Clear'] : c <= 2 ? ['⛅', 'Partly cloudy'] : c === 3 ? ['☁️', 'Cloudy'] : c <= 48 ? ['🌫️', 'Fog'] :
+413
   c <= 57 ? ['🌦️', 'Drizzle'] : c <= 67 ? ['🌧️', 'Rain'] : c <= 77 ? ['❄️', 'Snow'] : c <= 82 ? ['🌦️', 'Showers'] : ['⛈️', 'Thunderstorm'];
+414
 async function loadWeather(){
+415
   let lat = 11.0168, lon = 76.9558, name = 'Coimbatore';
+416
   try {
+417
     const p = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, {timeout: 8000, maximumAge: 600000}));
+418
     lat = p.coords.latitude; lon = p.coords.longitude; name = '';
+419
   } catch {}
+420
   try {
+421
     const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=2&timezone=auto`);
+422
     const d = await r.json(), c = d.current, [ic, txt] = WMO(c.weather_code);
+423
     q(wx, '.wxT').textContent = Math.round(c.temperature_2m) + '°';
+424
     q(wx, '.wxI').textContent = ic;
+425
     q(wx, '.wxC').textContent = `${txt} · H ${Math.round(d.daily.temperature_2m_max[0])}° L ${Math.round(d.daily.temperature_2m_min[0])}°`;
+426
     const i0 = Math.max(0, d.hourly.time.findIndex(t => t >= c.time.slice(0, 13)));
+427
     q(wx, '.wxH').innerHTML = [1, 2, 3, 4, 5].map(k => {
+428
       const i = i0 + k, t = d.hourly.time[i]; if (!t) return '';
+429
       return `<div>${t.slice(11, 13)}h<i>${WMO(d.hourly.weather_code[i])[0]}</i>${Math.round(d.hourly.temperature_2m[i])}°</div>`;
+430
     }).join('');
+431
     if (!name){
+432
       try {
+433
         const g = await (await fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`)).json();
+434
         name = g.city || g.locality || g.principalSubdivision || 'Your location';
+435
       } catch { name = 'Your location'; }
+436
     }
+437
     q(wx, '.wxL').textContent = `${name} · Humidity ${c.relative_humidity_2m}% · Wind ${Math.round(c.wind_speed_10m)} km/h`;
+438
   } catch { q(wx, '.wxC').textContent = 'Weather unavailable right now'; }
+439
 }
+440
 
+441
 /* ---------- YouTube via the embed's postMessage API ---------- */
+442
 let ytState = -1, ytTime = 0, muted = true;
+443
 const yt = () => q(vid, '.yt');
+444
 function ytCmdTo(f, func, args = []){ f && f.contentWindow && f.contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*'); }
+445
 function ytCmd(func, args = []){
+446
   ytCmdTo(yt(), func, args);
+447
   if (vrYt && func !== 'unMute' && func !== 'setVolume') ytCmdTo(vrYt, func, args);   // other eye follows, but stays silent
+448
 }
+449
 let ytId = '';
+450
 function loadYT(id){
+451
   ytId = id; const f = yt(); muted = true; ytState = -1; ytTime = 0;
+452
   const origin = location.origin && location.origin !== 'null' ? '&origin=' + encodeURIComponent(location.origin) : '';
+453
   f.onload = () => f.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), '*');
+454
   f.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&mute=1${origin}`;
+455
   syncBtns();
+456
 }
+457
 addEventListener('message', e => {
+458
   if (!/youtube/.test(e.origin)) return;
+459
   let d; try { d = JSON.parse(e.data); } catch { return; }
+460
   const i = d && d.info; if (!i || typeof i !== 'object') return;
+461
   if (vrYt && e.source === vrYt.contentWindow){ if ('currentTime' in i) vrTime = i.currentTime; if ('playerState' in i) vrState = i.playerState; return; }
+462
   if ('playerState' in i) ytState = i.playerState;
+463
   if ('currentTime' in i) ytTime = i.currentTime;
+464
   if ('muted' in i) muted = i.muted;
+465
   syncBtns();
+466
 });
+467
 function syncBtns(){ q(vid, '.playB').textContent = ytState === 1 ? 'Pause' : 'Play'; q(vid, '.muteB').textContent = muted ? 'Sound on' : 'Mute'; }
+468
 function parseId(s){
+469
   s = (s || '').trim();
+470
   const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
+471
   return m ? m[1] : (/^[\w-]{11}$/.test(s) ? s : null);
+472
 }
+473
 
+474
 /* ---------- space world ---------- */
+475
 let world = 'room', showSkel = true;
-const stars = Array.from({length: 1400}, () => ({v: new THREE.Vector3().randomDirection().multiplyScalar(8000), s: Math.random() * 1.6 + .3, a: Math.random() * .7 + .3}));
+476
+const stars = Array.from({length: 900}, () => ({v: new THREE.Vector3().randomDirection().multiplyScalar(8000), s: Math.random() * 1.6 + .3, a: Math.random() * .7 + .3}));
+477
 const nebulas = [[0.6, 0.2, -1, '94,224,255'], [-1, 0.4, 0.2, '190,110,255'], [0.2, -0.3, 1, '255,120,170'], [0.3, 1, 0.2, '80,140,255']]
+478
   .map(([x, y, z, c]) => ({v: new THREE.Vector3(x, y, z).normalize().multiplyScalar(8000), c}));
+479
 function drawEnv(){
+480
   ex.fillStyle = '#03050b'; ex.fillRect(0, 0, W, H);
+481
   for (const n of nebulas){
+482
     const [x, y, z] = scrOf(n.v);
+483
     if (z > 1 || !isFinite(x) || !isFinite(y) || Math.abs(x) > W * 4 || Math.abs(y) > H * 4) continue;
+484
     const g = ex.createRadialGradient(x, y, 0, x, y, Math.max(W, H) * .9);
+485
     g.addColorStop(0, `rgba(${n.c},.32)`); g.addColorStop(1, `rgba(${n.c},0)`);
+486
     ex.fillStyle = g; ex.fillRect(0, 0, W, H);
+487
   }
+488
   ex.fillStyle = '#fff';
+489
   for (const s of stars){
+490
     const [x, y, z] = scrOf(s.v);
+491
     if (z > 1 || x < -5 || x > W + 5 || y < -5 || y > H + 5) continue;
+492
     ex.globalAlpha = s.a; ex.fillRect(x, y, s.s, s.s);
+493
   }
+494
   ex.globalAlpha = 1;
+495
 }
+496
 function setWorld(m){
-  world = m; cam.style.opacity = m === 'room' ? 1 : 0; env.style.display = m === 'space' ? 'block' : 'none';
+497
+  world = m; envDirty = true; cam.style.opacity = m === 'room' ? 1 : 0; env.style.display = m === 'space' ? 'block' : 'none';
+498
   $('#bRoom').classList.toggle('sel', m === 'room'); $('#bSpace').classList.toggle('sel', m === 'space');
+499
 }
+500
 
+501
 /* ---------- 3D objects ---------- */
+502
 const objects = [];
+503
 const std = (color, o = {}) => new THREE.MeshStandardMaterial({color, roughness: .35, metalness: .2, ...o});
+504
 const MAKERS = [
+505
   ['Planet', () => {
+506
     const g = new THREE.Group();
+507
     g.add(new THREE.Mesh(new THREE.SphereGeometry(100, 48, 32), std(0x3d7cff, {roughness: .6})));
+508
     const ring = new THREE.Mesh(new THREE.RingGeometry(140, 205, 72), std(0xffc46b, {side: THREE.DoubleSide, transparent: true, opacity: .75}));
+509
     ring.rotation.x = -1.2; g.add(ring);
+510
     const moon = new THREE.Mesh(new THREE.SphereGeometry(22, 24, 16), std(0xdddddd));
+511
     moon.userData.orbit = 260; g.add(moon); g.userData.moon = moon; return g;
+512
   }],
+513
   ['Rocket', () => {
+514
     const g = new THREE.Group(), red = std(0xff3b4e);
+515
     g.add(new THREE.Mesh(new THREE.CylinderGeometry(42, 42, 190, 32), std(0xf2f4f8, {metalness: .4})));
+516
     const nose = new THREE.Mesh(new THREE.ConeGeometry(42, 95, 32), red); nose.position.y = 142; g.add(nose);
+517
     const win = new THREE.Mesh(new THREE.SphereGeometry(17, 20, 14), std(0x5ee0ff, {metalness: .6, roughness: .1}));
+518
     win.position.set(0, 40, 36); g.add(win);
+519
     for (let i = 0; i < 3; i++){
+520
       const fin = new THREE.Mesh(new THREE.BoxGeometry(6, 70, 55), red);
+521
       const a = i * Math.PI * 2 / 3; fin.position.set(Math.sin(a) * 52, -80, Math.cos(a) * 52); fin.rotation.y = a; g.add(fin);
+522
     }
+523
     const flame = new THREE.Mesh(new THREE.ConeGeometry(30, 80, 24), new THREE.MeshBasicMaterial({color: 0xffa531}));
+524
     flame.position.y = -135; flame.rotation.x = Math.PI; g.add(flame); g.userData.flame = flame; return g;
+525
   }],
+526
   ['Knot', () => new THREE.Group().add(new THREE.Mesh(new THREE.TorusKnotGeometry(85, 26, 180, 24), std(0xff4fd8, {metalness: .7, roughness: .2})))],
+527
   ['Crystal', () => new THREE.Group().add(new THREE.Mesh(new THREE.IcosahedronGeometry(115, 0), std(0x5ee0ff, {flatShading: true, metalness: .3, roughness: .1, transparent: true, opacity: .9})))],
+528
   ['Donut', () => {
+529
     const g = new THREE.Group();
+530
     g.add(new THREE.Mesh(new THREE.TorusGeometry(90, 45, 32, 64), std(0xc98a4b, {roughness: .8})));
+531
     const icing = new THREE.Mesh(new THREE.TorusGeometry(90, 47, 32, 64, Math.PI * 2), std(0xff7eb8, {roughness: .4}));
+532
     icing.scale.z = .55; icing.position.z = 14; g.add(icing); return g;
+533
   }]
+534
 ];
+535
 let nextObj = 0;
+536
 function addObject(kind){
+537
   const k = kind === undefined ? nextObj++ % MAKERS.length : kind, [name, make] = MAKERS[k];
+538
   const g = make(); g.userData.isRoot = true; g.userData.spin = true; g.userData.kind = k;
+539
   if (kind !== undefined){ glScene.add(g); objects.push(g); return g; }
+540
   const n = objects.length, dir = fwd().applyAxisAngle(UP, ((n % 3) - 1) * .12);
+541
   g.position.copy(dir.normalize()).multiplyScalar(850); g.scale.setScalar(.7); g.rotation.set(.3, 0, 0);
+542
   glScene.add(g); objects.push(g); toast(`${name} added. Pinch + hold to spin it`);
+543
 }
+544
 const ray = new THREE.Raycaster();
+545
 function objAt(x, y){
+546
   if (!objects.length) return null;
+547
   ray.setFromCamera(new THREE.Vector2(x / W * 2 - 1, -(y / H) * 2 + 1), camera);
+548
   const h = ray.intersectObjects(objects, true)[0]; if (!h) return null;
+549
   let o = h.object; while (o && !o.userData.isRoot) o = o.parent; return o;
+550
 }
+551
 function animObjects(dt, t){
+552
   for (const o of objects){
+553
     if (o.userData.spin) o.rotation.y += dt * .5;
+554
     const m = o.userData.moon; if (m) m.position.set(Math.cos(t * .8) * 260, Math.sin(t * .8) * 40, Math.sin(t * .8) * 260);
+555
     const f = o.userData.flame; if (f) f.scale.y = .8 + Math.sin(t * 30) * .2;
+556
   }
+557
 }
+558
 
+559
 /* ---------- modes: ui / draw / game ---------- */
+560
 let mode = 'ui';
+561
 function setMode(m){
+562
   if (mode === 'game' && m !== 'game') endGame();
+563
   mode = m; $('#drawBar').hidden = m !== 'draw'; $('#gameBar').hidden = m !== 'game';
+564
   toggleMenu(false);
+565
 }
+566
 /* air drawing: strokes live in 3D, hand size sets depth */
+567
 const strokes = []; let stroke = null, penColor = '#5ee0ff';
+568
 let penLine = false;
+569
 function onPanel(o, x, y){
+570
   const d = rayDir(x, y), n = new THREE.Vector3(0, 0, 1).applyQuaternion(o.quaternion), den = n.dot(d);
+571
   if (Math.abs(den) < 1e-4) return null;
+572
   const hit = d.multiplyScalar(n.dot(o.position) / den), loc = o.worldToLocal(hit); loc.z = 3; return loc;
+573
 }
+574
 const strokeWorld = (s, v) => s.panel ? s.panel.localToWorld(v.clone()) : v;
+575
 function penPoint(x, y, size){
+576
   const d = THREE.MathUtils.clamp(110000 / Math.max(size, 40), 450, 1700);
+577
   return rayDir(x, y).multiplyScalar(d);
+578
 }
+579
 /* pop game */
+580
 const balloons = [], parts = [];
+581
 let game = null;
+582
 function startGame(){
+583
   setMode('game'); balloons.forEach(b => glScene.remove(b)); balloons.length = 0;
+584
   game = {t: 60, score: 0, spawn: 0, f: flatFwd()};
+585
   toast('Touch balloons with your fingertip!');
+586
 }
+587
 function spawnBalloon(){
+588
   const g = new THREE.Group(), col = new THREE.Color().setHSL(Math.random(), .85, .58);
+589
   const b = new THREE.Mesh(new THREE.SphereGeometry(60, 28, 20), std(col, {roughness: .25, metalness: .1})); b.scale.y = 1.15; g.add(b);
+590
   const knot = new THREE.Mesh(new THREE.ConeGeometry(9, 14, 10), std(col)); knot.position.y = -72; knot.rotation.x = Math.PI; g.add(knot);
+591
   g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -78, 0), new THREE.Vector3(8, -150, 0), new THREE.Vector3(-4, -220, 0)]), new THREE.LineBasicMaterial({color: 0xffffff})));
+592
   const dir = game.f.clone().applyAxisAngle(UP, (Math.random() - .5) * 2.2); dir.y += Math.random() * .3 - .3; dir.normalize();
+593
   g.position.copy(dir).multiplyScalar(900 + Math.random() * 500);
+594
   g.userData = {vy: 45 + Math.random() * 50, life: 0, col: '#' + col.getHexString(), ph: Math.random() * 6};
+595
   glScene.add(g); balloons.push(g);
+596
 }
+597
 function updGame(dt, tips){
+598
   if (!game) return;
+599
   game.t -= dt; game.spawn -= dt;
+600
   if (game.spawn <= 0){ spawnBalloon(); game.spawn = Math.max(.45, .95 - (60 - game.t) * .008); }
+601
   const fl = focal();
+602
   for (let i = balloons.length - 1; i >= 0; i--){
+603
     const b = balloons[i], u = b.userData; u.life += dt;
+604
     b.position.y += u.vy * dt; b.position.x += Math.sin(u.life * 2 + u.ph) * 12 * dt;
+605
     if (u.life > 10){ glScene.remove(b); balloons.splice(i, 1); continue; }
+606
     const [x, y, z] = scrOf(b.position); if (z > 1) continue;
+607
     const depth = -tv.copy(b.position).applyMatrix4(camera.matrixWorldInverse).z;
+608
     const r = 70 * fl / depth;
+609
     if (tips.some(p => Math.hypot(p[0] - x, p[1] - y) < r * 1.15)){
+610
       game.score++; glScene.remove(b); balloons.splice(i, 1);
+611
       for (let k = 0; k < 16; k++){ const a = Math.random() * 7, s = 120 + Math.random() * 260; parts.push({x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, l: .6, c: u.col}); }
+612
     }
+613
   }
+614
   $('#score').textContent = `${game.score} popped · ${Math.ceil(game.t)}s`;
+615
   if (game.t <= 0) setMode('ui');
+616
 }
+617
 function endGame(){
+618
   if (!game) return;
+619
   let best = 0; try { best = Math.max(+localStorage.getItem('skv-best') || 0, game.score); localStorage.setItem('skv-best', best); } catch { best = game.score; }
+620
   toast(`Game over! ${game.score} popped · Best ${best}`);
+621
   balloons.forEach(b => glScene.remove(b)); balloons.length = 0; game = null;
+622
 }
+623
 function drawFx(dt){
+624
+  const any = strokes.length > 0 || parts.length > 0;
+625
+  fxDrew = any || fxHad; if (!fxDrew) return; fxHad = any;
+626
   fx.clearRect(0, 0, W, H);
+627
   fx.lineCap = fx.lineJoin = 'round';
+628
   for (const s of strokes){
+629
     if (s.pts.length < 2) continue;
+630
     if (s.panel && s.panel.element.hidden) continue;
+631
     const w = (s.panel ? 6 : 9) * 1000 / strokeWorld(s, s.pts[0]).length();
+632
     for (const [lw, alpha, col] of [[w * 2.6, .25, s.c], [w, 1, s.c], [w * .35, .9, '#fff']]){
+633
       fx.globalAlpha = alpha; fx.strokeStyle = col; fx.lineWidth = lw; fx.beginPath();
+634
       let pen = false;
+635
       for (const v of s.pts){
+636
         const [x, y, z] = scrOf(strokeWorld(s, v));
+637
         if (z > 1){ pen = false; continue; }
+638
         pen ? fx.lineTo(x, y) : fx.moveTo(x, y); pen = true;
+639
       }
+640
       fx.stroke();
+641
     }
+642
   }
+643
   fx.globalAlpha = 1;
+644
   for (let i = parts.length - 1; i >= 0; i--){
+645
     const p = parts[i]; p.l -= dt; if (p.l <= 0){ parts.splice(i, 1); continue; }
+646
     p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt;
+647
     fx.globalAlpha = p.l / .6; fx.fillStyle = p.c; fx.beginPath(); fx.arc(p.x, p.y, 6, 0, 7); fx.fill();
+648
   }
+649
   fx.globalAlpha = 1;
+650
 }
+651
 
+652
 /* ---------- actions (finger tap, point-and-hold, or pinch) ---------- */
+653
 const menu = $('#menu');
+654
 /* palm launcher: open palm -> app ring around your hand */
+655
 const APPS = [
+656
   ['YouTube', '▶', '#ff2d2d', 'ytHere'], ['Browser', '🌐', '#3d7cff', 'webHere'], ['Spotify', '♫', '#1db954', 'spotify'],
+657
   ['Maps', '📍', '#34a853', 'maps'], ['Keyboard', '⌨', '#6c7385', 'kb'], ['Draw', '✎', '#ff4f9a', 'draw'],
+658
   ['Pop game', '🎈', '#ffb020', 'game'], ['3D', '🧊', '#14b8d6', 'obj'], ['Space', '✦', '#6b4cff', 'worldT'],
+659
   ['Weather', '☀', '#f5a623', 'wxHere'], ['Instagram', '◎', '#d62976', 'ext', 'https://instagram.com'],
+660
   ['X', '𝕏', '#222', 'ext', 'https://x.com'], ['Stocks', '📈', '#0f9d58', 'stHere'], ['Netflix', 'N', '#e50914', 'ext', 'https://www.netflix.com'], ['Snapshot', '📸', '#ff7a1a', 'snap'], ['PS5', '🎮', '#2f5bd3', 'psHere'], ['Settings', '⚙', '#555b6e', 'menu']
+661
 ];
+662
 const ringEl = $('#ring');
+663
 ringEl.innerHTML = APPS.map(([n, ic, c, a, u], i) => {
+664
   const ang = -Math.PI / 2 + i * Math.PI * 2 / APPS.length, R = 152;
+665
   return `<button class="app" data-act="${a}" ${u ? `data-u="${u}"` : ''} style="left:${(Math.cos(ang) * R).toFixed(1)}px;top:${(Math.sin(ang) * R).toFixed(1)}px;background:${c};animation-delay:${i * 18}ms">${ic}<span>${n}</span></button>`;
+666
 }).join('') + `<button class="app rclose" data-act="ringClose" style="left:0;top:0;background:rgba(0,0,0,.55)">✕<span>Close</span></button>`;
+667
 let ringOn = false, ringKeep = 0, ringX = 0, ringY = 0;
+668
 function showRing(x, y){ ringOn = true; ringKeep = 3.5; ringEl.hidden = false; ringX = x; ringY = y; ringAt(x, y, 1); ringEl.innerHTML = ringEl.innerHTML; }
+669
 function hideRing(){ ringOn = false; ringEl.hidden = true; }
+670
 function ringAt(x, y, k = .35){
+671
   const R = 185; x = Math.min(Math.max(x, R), W - R); y = Math.min(Math.max(y, R + 40), H - R - 20);
+672
   ringX += (x - ringX) * k; ringY += (y - ringY) * k; ringEl.style.transform = `translate(${ringX}px,${ringY}px)`;
+673
 }
+674
 function toggleMenu(v){ menu.hidden = v === undefined ? !menu.hidden : !v; }
+675
 let toastT;
+676
 function toast(t){ const el = $('#toast'); el.textContent = t; el.style.opacity = 1; clearTimeout(toastT); toastT = setTimeout(() => el.style.opacity = 0, 2200); }
+677
 const acts = {
+678
   menu: () => toggleMenu(), close: () => toggleMenu(false),
+679
   vr: () => { setVR(!vr); toggleMenu(false); },
+680
   play: () => ytCmd(ytState === 1 ? 'pauseVideo' : 'playVideo'),
+681
   back: () => ytCmd('seekTo', [Math.max(0, ytTime - 10), true]),
+682
   fwd: () => ytCmd('seekTo', [ytTime + 10, true]),
+683
   mute: () => { ytCmd(muted ? 'unMute' : 'mute'); muted = !muted; syncBtns(); if (!muted) toast('Silent? Tap the Unmute button on the video itself once with your finger'); },
+684
   closer: () => resizeP(vid, 0.82), farther: () => resizeP(vid, 1.22),
+685
   room: () => setWorld('room'), space: () => setWorld('space'),
+686
   wGo: e => { openWeb(e.dataset.u); },
+687
   wOpenUrl: () => { const v = $('#wurl').value.trim(); if (!v) return toast('Type a website or a search'); openWeb(v); toggleMenu(false); },
+688
   wBack: () => { if (webHist.length > 1){ webHist.pop(); openWeb(webHist[webHist.length - 1], false); } else toast('Nothing to go back to'); },
+689
   wReload: () => { const f = q(web, '.wf'); if (f.src) f.src = f.src; },
+690
   wClose: () => { web.element.hidden = true; },
+691
   ytHere: () => front(vid), webHere: () => { if (!webHist.length) openWeb('https://en.m.wikipedia.org/wiki/Main_Page'); front(web); },
+692
   spotify: () => { spInit(); front(sp); toast('First time: press 👆 Touch, then tap Spotify\'s play button with your finger'); },
+693
   spToggle: () => spCtl ? spCtl.togglePlay() : toast('Spotify is still loading'),
+694
   spBack: () => spCtl && spCtl.seek(Math.max(0, spPos - 15)), spFwd: () => spCtl && spCtl.seek(spPos + 15),
+695
   spList: e => { const u = 'spotify:playlist:' + e.dataset.id; spCtl ? spCtl.loadUri(u) : (spQueued = u); },
+696
   spClose: () => { sp.element.hidden = true; if (spCtl && !spPaused) spCtl.pause(); },
+697
   maps: () => { openWeb('https://maps.google.com/maps?q=Coimbatore&output=embed'); front(web); },
+698
   kb: () => front(kb, -.12), wxHere: () => { front(wx); $('#bWx').textContent = 'Hide weather'; },
+699
   worldT: () => setWorld(world === 'room' ? 'space' : 'room'),
+700
   ext: e => { const w = window.open(e.dataset.u, '_blank'); if (!w) toast('Tap that icon with your finger to open it (it leaves SK Vision)'); },
+701
   key: e => { kText += e.dataset.k; kShow(); }, bksp: () => { kText = kText.slice(0, -1); kShow(); },
+702
   kClear: () => { kText = ''; kShow(); }, kClose: () => { kb.element.hidden = true; },
+703
   kGo: () => { if (!kText.trim()) return toast('Type something first'); openWeb(kText.trim()); front(web); },
+704
   kYT: () => { const id = parseId(kText); if (!id) return toast('Type or paste a YouTube link first'); loadYT(id); front(vid); toast('Tap the video once for sound'); },
+705
   ringClose: () => hideRing(),
+706
   psHere: () => { front(ps); if (!castV.srcObject) toast('Open the cast page on your Mac, then Menu → PS5 cast'); },
+707
   psCode: () => { toggleMenu(true); $('#castCode').focus(); },
+708
   castGo: () => { castConnect($('#castCode').value.trim()); },
+709
   psUnmute: () => { if (!psSound()) toast('Connect to your Mac first'); },
+710
   gameMode: e => { handsPaused = !handsPaused; if (handsPaused) res = null; e.textContent = handsPaused ? '⚡ Game mode: ON' : '⚡ Game mode'; toast(handsPaused ? 'Hand tracking paused for less lag. Use finger taps' : 'Hand tracking back on'); },
+711
   psClose: () => { ps.element.hidden = true; },
+712
   snap: () => snapshot(), shotClose: () => { $('#shot').hidden = true; },
+713
   sound: () => { if (!ps.element.hidden && psSound()) return toast('PS5 sound on'); ytCmd('unMute'); ytCmd('setVolume', [100]); muted = false; syncBtns(); if (vr) return toast('Sound on. If it stays silent, leave VR mode and tap unmute on the video once'); flatOn(vid); toast('Tap the speaker / unmute icon on the video, then Done'); },
+714
   flat: e => { const o = NAMED[e.dataset.p]; if (o) flatOn(o); },
+715
   flatOff: () => flatOff(),
+716
   beep: () => { try { const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator(), g = a.createGain();
+717
       o.frequency.value = 660; g.gain.value = .25; o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + .4);
-      toast('Heard a beep? Then the phone is fine. If not: volume up, Silent mode off'); } catch { toast('Tap Sound test with your finger'); } },
+718
+      toast('Heard a beep? Then the phone is fine. If not: media volume up, Do Not Disturb off'); } catch { toast('Tap Sound test with your finger'); } },
+719
   resetLayout: () => { try { localStorage.removeItem(LKEY); } catch {} layout(); toast('Layout reset'); },
+720
   stHere: () => { if (!q(stocks, '.stf').src) stockOverview(); front(stocks); },
+721
   stSym: e => stockChart(e.dataset.s, e.dataset.n), stOverview: () => stockOverview(), stClose: () => { stocks.element.hidden = true; },
+722
   kStock: () => { let t = kText.trim().toUpperCase().replace(/\s+/g, ''); if (!t) return toast('Type a stock symbol, like AAPL or BTCUSD'); stockChart(t, t); front(stocks); },
+723
   swapLR: () => { swapLR = !swapLR; toast('Swapped. Your hands are now labelled the other way'); },
+724
   recenter: () => { layout(); objects.forEach((o, i) => o.position.copy(flatFwd().applyAxisAngle(UP, (i - (objects.length - 1) / 2) * .35)).multiplyScalar(900)); toast('Moved everything in front of you'); },
+725
   skel: e => { showSkel = !showSkel; e.textContent = showSkel ? 'Hide hands' : 'Show hands'; },
+726
   wx: e => { wx.element.hidden = !wx.element.hidden; e.textContent = wx.element.hidden ? 'Show weather' : 'Hide weather'; },
+727
   load: () => { const id = parseId($('#url').value); if (!id) return toast('That does not look like a YouTube link'); loadYT(id); toggleMenu(false); toast('Loaded. Pinch Play, then tap Unmute on the video once for sound'); },
+728
   draw: () => { setMode('draw'); toast('Pinch and move to draw. Hand closer = nearer'); },
+729
   game: () => startGame(),
+730
   obj: () => { addObject(); toggleMenu(false); },
+731
   clearObj: () => { objects.forEach(o => glScene.remove(o)); objects.length = 0; },
+732
   col: e => { penColor = e.dataset.c; $('#drawBar').querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b === e)); },
+733
   pBig: e => resizeP(e.closest('.panel')._obj, 0.85), pSmall: e => resizeP(e.closest('.panel')._obj, 1.18),
+734
   keepDraw: e => { keepDraw = !keepDraw; try { localStorage.setItem('skv-keepdraw', keepDraw ? '1' : ''); } catch {} e.textContent = 'Keep drawings: ' + (keepDraw ? 'On' : 'Off'); },
+735
   penMode: e => { penLine = !penLine; e.textContent = penLine ? '／ Line' : '✎ Free'; toast(penLine ? 'Line: pinch at start, move, let go at end' : 'Free drawing'); },
+736
   undo: () => strokes.pop(), clearDraw: () => { strokes.length = 0; toast('Drawings cleared'); },
+737
   exitMode: () => setMode('ui')
+738
 };
+739
 function run(b){
+740
   b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 180);
+741
   const inRing = !!b.closest('#ring');
+742
   const f = acts[b.dataset.act]; f && f(b);
+743
   if (inRing) hideRing();
+744
 }
+745
 document.addEventListener('click', e => { const b = e.target.closest('[data-act]'); if (b) run(b); });
+746
 
+747
 /* ---------- grabbing screens and objects ---------- */
+748
 function inQuad(x, y, qd){
+749
   let s = 0;
+750
   for (let i = 0; i < 4; i++){
+751
     const a = qd[i], b = qd[(i + 1) % 4], c = (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+752
     if (c){ if (!s) s = Math.sign(c); else if (Math.sign(c) !== s) return false; }
+753
   }
+754
   return true;
+755
 }
+756
 function panelAt(x, y){
+757
   let best = null;
+758
   for (const o of panels){
+759
     const el = o.element; if (el.hidden) continue;
+760
     const w = el.offsetWidth / 2 + 30, h = el.offsetHeight / 2 + 30; if (!w || !h) continue;
+761
     const qd = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([a, b]) => scrOf(o.localToWorld(new THREE.Vector3(a, b, 0))));
+762
     if (qd.some(p => p[2] > 1 || !isFinite(p[0]))) continue;
+763
     if (inQuad(x, y, qd)){ const c = scrOf(o.position), d = Math.hypot(c[0] - x, c[1] - y); if (!best || d < best.d) best = {o, d}; }
+764
   }
+765
   return best && best.o;
+766
 }
+767
 let drag = null;  // {kind:'panel'|'obj', o, ...}
+768
 function startDrag(kind, o, x, y){
+769
   if (kind === 'panel'){ const c = scrOf(o.position); drag = {kind, o, ox: c[0] - x, oy: c[1] - y, span0: 0}; o.element.classList.add('held'); }
+770
   else { drag = {kind, o, x0: x, y0: y, ry: o.rotation.y, rx: o.rotation.x, span0: 0}; o.userData.spin = false; }
+771
 }
+772
 function endDrag(){
+773
   if (!drag) return;
+774
   if (drag.kind === 'panel') drag.o.element.classList.remove('held'); else setTimeout(((o) => () => o.userData.spin = true)(drag.o), 2500);
+775
   drag = null;
+776
 }
+777
 function dragTo(x, y){
+778
   if (drag.kind === 'panel') place(drag.o, rayDir(x + drag.ox, y + drag.oy), drag.o.userData.dist);
+779
   else { drag.o.rotation.y = drag.ry + (x - drag.x0) * .012; drag.o.rotation.x = drag.rx + (y - drag.y0) * .012; }
+780
 }
+781
 function twoHandScale(span){
+782
   if (!drag.span0){ drag.span0 = span; drag.d0 = drag.kind === 'panel' ? drag.o.userData.dist : drag.o.scale.x; }
+783
   const k = span / drag.span0;
+784
   if (drag.kind === 'panel') drag.o.userData.dist = THREE.MathUtils.clamp(drag.d0 / k, 420, 3000);
+785
   else drag.o.scale.setScalar(THREE.MathUtils.clamp(drag.d0 * k, .3, 4));
+786
 }
+787
 /* finger fallback on screens and objects */
+788
 let touchDrag = false;
+789
 document.addEventListener('dblclick', e => { if (e.target.closest('[data-act],input,iframe')) return; const p = e.target.closest('.panel'); if (p) focusToggle(p._obj); });
+790
 document.addEventListener('pointerdown', e => {
+791
   if (e.target.closest('[data-act],input,iframe,#menu,.tbar')) return;
+792
   const p = e.target.closest('.panel');
+793
   if (p) startDrag('panel', p._obj, e.clientX, e.clientY);
+794
   else { const o = objAt(e.clientX, e.clientY); if (!o) return; startDrag('obj', o, e.clientX, e.clientY); }
+795
   touchDrag = true; e.preventDefault();
+796
 });
+797
 document.addEventListener('pointermove', e => { if (drag && touchDrag) dragTo(e.clientX, e.clientY); });
+798
 document.addEventListener('pointerup', () => { if (touchDrag){ endDrag(); touchDrag = false; } });
+799
 
+800
 /* ---------- hand tracking ---------- */
+801
 let hl = null, res = null, lastT = -1, frames = 0, fps = 0, fpsT = performance.now();
+802
 const BONES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[17,18],[18,19],[19,20],[0,17]];
+803
 const PALM = [0, 1, 5, 9, 13, 17];
+804
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+805
 function toScr(p){
+806
   const vw = cam.videoWidth, vh = cam.videoHeight, s = Math.max(W / vw, H / vh);
+807
   return [p.x * vw * s + (W - vw * s) / 2, p.y * vh * s + (H - vh * s) / 2];
+808
 }
+809
 async function loadHands(st){
+810
   const base = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+811
   const {FilesetResolver, HandLandmarker} = await import(base + '/vision_bundle.mjs');
+812
   const files = await FilesetResolver.forVisionTasks(base + '/wasm');
+813
   const opts = d => ({baseOptions: {modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: d},
+814
     runningMode: 'VIDEO', numHands: 2, minHandDetectionConfidence: .5, minTrackingConfidence: .5});
+815
   try { hl = await HandLandmarker.createFromOptions(files, opts('GPU')); }
+816
   catch { st('GPU busy, using CPU…'); hl = await HandLandmarker.createFromOptions(files, opts('CPU')); }
+817
 }
+818
 let handsPaused = false;
+819
 function track(now){
-  if (handsPaused || !hl || cam.readyState < 2 || cam.currentTime === lastT) return;
+820
+  if (handsPaused || !hl || cam.readyState < 2 || cam.currentTime === lastT || now < nextDet) return;
+821
   lastT = cam.currentTime;
+822
+  const t0 = performance.now();
+823
   try { res = hl.detectForVideo(cam, now); frames++; } catch {}
+824
+  nextDet = now + Math.max(33, (performance.now() - t0) * 1.2);   // detection may use at most ~45% of the time
+825
 }
+826
 
+827
 const cur = {x: 0, y: 0, on: false};
+828
 let pinching = false, hoverEl = null, pend = null;
+829
 let palmT = 0, palmPos = null, palmLock = false, fistT = 0;
+830
 let dwellEl = null, dwellT = 0, dwellDone = null;
+831
 const dwellNeed = () => hoverEl && hoverEl.classList.contains('key') ? .38 : hoverEl && hoverEl.classList.contains('app') ? .4 : .55;
+832
 function pick(x, y){
+833
+  const tn = performance.now();
+834
+  if (tn - pk.t < 60 && Math.abs(x - pk.x) < 4 && Math.abs(y - pk.y) < 4 && (!pk.b || pk.b.isConnected)) return pk.b;
+835
+  const r = pick0(x, y); pk = {x, y, t: tn, b: r}; return r;
+836
+}
+837
+function pick0(x, y){
+838
   const el = document.elementFromPoint(x, y), b = el ? el.closest('[data-act]') : null;
+839
   if (b && mode !== 'ui' && !b.closest('#hud')) return null;   // drawing/game: screens ignore your hand
+840
   return b;
+841
 }
+842
 function setHover(el){ if (el === hoverEl) return; hoverEl && hoverEl.classList.remove('hover'); hoverEl = el; el && el.classList.add('hover'); }
+843
 let lastPinch = {o: null, t: 0}, playTimer = 0;
+844
 function focusToggle(o){
+845
   if (o.userData.prev){
+846
     const p = o.userData.prev; o.userData.dist = p.d; o.position.copy(p.pos); o.lookAt(0, 0, 0); o.userData.prev = null; toast('Sent back');
+847
   } else {
+848
     o.userData.prev = {pos: o.position.clone(), d: o.userData.dist};
+849
     o.userData.dist = Math.min(o.userData.dist, 1050); front(o); toast('In front. Draw on it, or double-pinch again to send it back');
+850
   }
+851
 }
+852
 function pinchStart(size){
+853
   pinching = true;
+854
   const t = hoverEl || pick(cur.x, cur.y);        // sticky: use what you were aiming at before fingers closed
+855
   if (t){ run(t); return; }
+856
   if (mode === 'draw'){
+857
     const p = panelAt(cur.x, cur.y), loc = p && onPanel(p, cur.x, cur.y);
+858
     stroke = loc ? {c: penColor, panel: p, pts: [loc]} : {c: penColor, pts: [penPoint(cur.x, cur.y, size)]};
+859
     stroke.line = penLine; strokes.push(stroke); return;
+860
   }
+861
   if (mode !== 'ui') return;
+862
   const o = objAt(cur.x, cur.y);
+863
   if (o){ startDrag('obj', o, cur.x, cur.y); return; }
+864
   const p = panelAt(cur.x, cur.y), now = performance.now();
+865
   if (p && lastPinch.o === p && now - lastPinch.t < 450){ clearTimeout(playTimer); lastPinch = {o: null, t: 0}; focusToggle(p); return; }
+866
   if (p){ pend = {o: p, x: cur.x, y: cur.y, t: now, video: p === vid}; lastPinch = {o: p, t: now}; }
+867
 }
+868
 function pinchEnd(){
+869
   pinching = false;
+870
   if (pend && !drag && pend.video && performance.now() - pend.t < 350) playTimer = setTimeout(() => acts.play(), 380);
+871
   pend = null; stroke = null; endDrag();
+872
 }
+873
 /* left/right hands (labels checked on iPhone back camera).
+874
    handCfg.pointer = which hand drives the cursor; more roles can be assigned later. */
+875
 let swapLR = false; const handCfg = {pointer: 'R'}; let sides = '';
+876
 function drawHand(P, size){
+877
   hx.beginPath(); PALM.forEach((i, k) => k ? hx.lineTo(...P[i]) : hx.moveTo(...P[i])); hx.closePath();
+878
   hx.fillStyle = 'rgba(210,220,255,.18)'; hx.fill();
+879
   hx.lineCap = hx.lineJoin = 'round';
+880
   hx.strokeStyle = 'rgba(210,220,255,.3)'; hx.lineWidth = size * .2;
+881
   hx.beginPath(); for (const [a, b] of BONES){ hx.moveTo(...P[a]); hx.lineTo(...P[b]); } hx.stroke();
+882
   hx.strokeStyle = 'rgba(255,255,255,.85)'; hx.lineWidth = 1.6; hx.stroke();
+883
   hx.fillStyle = '#fff'; for (const p of P){ hx.beginPath(); hx.arc(p[0], p[1], 2.6, 0, 7); hx.fill(); }
+884
   if (P.side && P.side !== '?'){
+885
     const x = P[0][0], y = P[0][1] + 26;
+886
     hx.fillStyle = P.side === 'R' ? '#5ee0ff' : '#ff4f9a'; hx.beginPath(); hx.arc(x, y, 14, 0, 7); hx.fill();
+887
     hx.fillStyle = '#001018'; hx.font = '700 15px -apple-system,system-ui,sans-serif'; hx.textAlign = 'center'; hx.textBaseline = 'middle'; hx.fillText(P.side, x, y + 1);
+888
   }
+889
 }
+890
 function handle(dt){
+891
   hx.clearRect(0, 0, W, H);
+892
   const hd = (res && (res.handednesses || res.handedness)) || [];
+893
   const hands = ((res && res.landmarks) || []).map((lm, i) => {
+894
     const P = lm.map(toScr), n = hd[i] && hd[i][0] && hd[i][0].categoryName;
+895
     P.side = n ? (((n === 'Left') !== swapLR) ? 'L' : 'R') : '?'; return P;
+896
   });
+897
   hands.sort((a, b) => (b.side === handCfg.pointer) - (a.side === handCfg.pointer));
+898
   sides = hands.map(h => h.side).sort().join('+');
+899
   if (!hands.length){
+900
     if (pinching) pinchEnd(); cur.on = false; palmT = 0; palmLock = false; dwellT = 0; setHover(null); sides = '';
+901
     if (ringOn){ ringKeep -= dt; if (ringKeep <= 0) hideRing(); }
+902
     for (const o of panels) o.element.classList.remove('aim');
+903
     return [];
+904
   }
+905
   if (showSkel) hands.forEach(P => drawHand(P, dist(P[0], P[9])));
+906
   const P = hands[0], size = dist(P[0], P[9]) || 1, pd = dist(P[4], P[8]) / size;
+907
   const ext = (t, p) => dist(P[0], P[t]) > dist(P[0], P[p]) * 1.12;
+908
   const pointing = ext(8, 6) && !ext(12, 10) && !ext(16, 14) && pd > .42;
+909
 
+910
   // cursor: fingertip when pointing, between thumb and index otherwise
+911
   const tx = pointing ? P[8][0] : (P[4][0] + P[8][0]) / 2, ty = pointing ? P[8][1] : (P[4][1] + P[8][1]) / 2;
+912
   if (!cur.on){ cur.x = tx; cur.y = ty; cur.on = true; }
+913
   const k = pinching ? .4 : .55; cur.x += (tx - cur.x) * k; cur.y += (ty - cur.y) * k;
+914
 
+915
   // pinch (looser than v1 so it catches easier)
+916
   if (!pinching && pd < .33) pinchStart(size);
+917
   else if (pinching && pd > .5) pinchEnd();
+918
   if (pend && !drag && (dist([cur.x, cur.y], [pend.x, pend.y]) > 18 || performance.now() - pend.t > 250)) startDrag('panel', pend.o, pend.x, pend.y);
+919
   if (pinching && stroke){
+920
     const np = stroke.panel ? onPanel(stroke.panel, cur.x, cur.y) : penPoint(cur.x, cur.y, size);
+921
     if (np){
+922
       if (stroke.line) stroke.pts[1] = np;
+923
       else { const [lx, ly] = scrOf(strokeWorld(stroke, stroke.pts[stroke.pts.length - 1])); if (Math.hypot(lx - cur.x, ly - cur.y) > 3) stroke.pts.push(np); }
+924
     }
+925
   }
+926
   if (drag && pinching){
+927
     const H2 = hands[1];
+928
     if (H2 && dist(H2[4], H2[8]) / (dist(H2[0], H2[9]) || 1) < .36) twoHandScale(Math.max(30, dist([cur.x, cur.y], [(H2[4][0] + H2[8][0]) / 2, (H2[4][1] + H2[8][1]) / 2])));
+929
     else drag.span0 = 0;
+930
     dragTo(cur.x, cur.y);
+931
   }
+932
   if (!pinching) setHover(pick(cur.x, cur.y));
+933
   const over = !pinching && mode === 'ui' && !hoverEl && panelAt(cur.x, cur.y);
+934
   for (const o of panels) o.element.classList.toggle('aim', o === over || (drag && drag.o === o));
+935
 
+936
   // point-and-hold to click
+937
   if (pointing && !pinching && hoverEl && hoverEl !== dwellDone){
+938
     if (hoverEl === dwellEl) dwellT += dt; else { dwellEl = hoverEl; dwellT = 0; }
+939
     if (dwellT > dwellNeed()){ run(hoverEl); dwellDone = hoverEl; dwellT = 0; }
+940
   } else { dwellT = 0; if (hoverEl !== dwellDone) dwellDone = null; if (!hoverEl) dwellDone = null; }
+941
 
+942
   // fist (all four fingers curled) closes the app ring and the settings menu
+943
   const isFist = Q => [[8, 6], [12, 10], [16, 14], [20, 18]].every(([t, p]) => dist(Q[0], Q[t]) < dist(Q[0], Q[p]) * 1.0);
+944
   if (hands.some(isFist)){ fistT += dt; if (fistT > .25 && (ringOn || !menu.hidden)){ hideRing(); toggleMenu(false); fistT = -1; } } else fistT = 0;
+945
   // open palm (either hand) held still -> app ring around that hand
+946
   const isOpen = Q => { const sz = dist(Q[0], Q[9]) || 1, e2 = (t, p) => dist(Q[0], Q[t]) > dist(Q[0], Q[p]) * 1.12;
+947
     return dist(Q[4], Q[8]) / sz > .6 && [[8, 6], [12, 10], [16, 14], [20, 18]].every(([t, p]) => e2(t, p)); };
+948
   const PH = hands.find(h => h !== P && isOpen(h)) || (isOpen(P) && !pinching ? P : null);
+949
   if (PH){
+950
     const psz = dist(PH[0], PH[9]) || 1;
+951
     if (palmPos && dist(palmPos, PH[9]) < psz * .35) palmT += dt; else { palmT = 0; palmPos = PH[9]; }
+952
     if (!ringOn && palmT > .45) showRing(PH[9][0], PH[9][1] - psz * .3);
+953
     if (ringOn){ ringAt(PH[9][0], PH[9][1] - psz * .3); ringKeep = 2.5; }
+954
   } else {
+955
     palmT = 0; palmPos = null;
+956
     if (ringOn){ ringKeep -= dt; if (ringKeep <= 0) hideRing(); }
+957
   }
+958
 
+959
   // ray + cursor
+960
   const hot = !!hoverEl || pinching || !!over;
+961
   const g = hx.createLinearGradient(P[0][0], P[0][1], cur.x, cur.y);
+962
   g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(1, hot ? 'rgba(94,224,255,.95)' : 'rgba(255,255,255,.8)');
+963
   if (!pointing){ hx.strokeStyle = g; hx.lineWidth = 3; hx.beginPath(); hx.moveTo(...P[0]); hx.lineTo(cur.x, cur.y); hx.stroke(); }
+964
   hx.beginPath(); hx.arc(cur.x, cur.y, pinching ? 9 : pointing ? 11 : 15, 0, 7);
+965
   hx.lineWidth = 3; hx.strokeStyle = mode === 'draw' ? penColor : hot ? '#5ee0ff' : '#fff'; hx.stroke();
+966
   if (pinching){ hx.fillStyle = mode === 'draw' ? penColor : '#5ee0ff'; hx.fill(); }
+967
   if (dwellT > .03){
+968
     hx.beginPath(); hx.arc(cur.x, cur.y, 22, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, dwellT / dwellNeed()));
+969
     hx.strokeStyle = '#5ee0ff'; hx.lineWidth = 5; hx.stroke();
+970
   }
+971
   if (palmT > .05 && !ringOn && palmPos){
+972
     hx.beginPath(); hx.arc(palmPos[0], palmPos[1], size * .7, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, palmT / .9));
+973
     hx.strokeStyle = '#5ee0ff'; hx.lineWidth = 6; hx.stroke();
+974
   }
+975
   return hands.map(h => h[8]);   // fingertips, for the pop game
+976
 }
+977
 
+978
 /* ---------- remember layout (saved on this phone) ---------- */
+979
 const LKEY = 'skv-layout-v1';
+980
 let keepDraw = false; try { keepDraw = localStorage.getItem('skv-keepdraw') === '1'; } catch {}
+981
 const NAMED = {vid, info, clock, wx, web, kb, stocks, sp, ps};
+982
 for (const o of panels) if (o !== vid) o.element.insertAdjacentHTML('beforeend', '<div class="pctl"><button data-act="pSmall" aria-label="Smaller">−</button><button data-act="pBig" aria-label="Bigger">+</button></div>');
+983
 let homeYaw = 0;
+984
 const yawOf = v => Math.atan2(-v.x, -v.z);
+985
 const rel = v => v.clone().applyAxisAngle(UP, -homeYaw).toArray().map(n => Math.round(n));
+986
 const abs = a => new THREE.Vector3().fromArray(a).applyAxisAngle(UP, homeYaw);
+987
 function saveLayout(){
+988
   try {
+989
     const L = {world, yt: ytId, web: webHist[webHist.length - 1] || '', st: q(stocks, '.stf').getAttribute('src') || '', panels: {}, objs: [], strokes: []};
+990
     for (const [k, o] of Object.entries(NAMED)) L.panels[k] = {p: rel(o.position), d: Math.round(o.userData.dist), h: !!o.element.hidden};
+991
     L.objs = objects.map(o => ({k: o.userData.kind, p: rel(o.position), s: +o.scale.x.toFixed(2), r: [+o.rotation.x.toFixed(2), +o.rotation.y.toFixed(2)]}));
+992
     const keyOf = o => Object.keys(NAMED).find(k => NAMED[k] === o);
+993
     L.strokes = !keepDraw ? [] : strokes.slice(-80).map(s => s.panel ? {c: s.c, on: keyOf(s.panel), pts: s.pts.map(v => v.toArray().map(n => Math.round(n)))} : {c: s.c, pts: s.pts.map(rel)});
+994
     localStorage.setItem(LKEY, JSON.stringify(L));
+995
   } catch {}
+996
 }
+997
 function restoreLayout(){
+998
   homeYaw = yawOf(flatFwd());
+999
   let L = null; try { L = JSON.parse(localStorage.getItem(LKEY) || 'null'); } catch {}
+1000
   if (!L){ layout(); toast('Pinch Play to start, then tap 🔊 (bottom left) for sound'); return false; }
+1001
   for (const [k, v] of Object.entries(L.panels || {})){
+1002
     const o = NAMED[k]; if (!o || !v.p) continue;
+1003
     o.userData.dist = v.d || o.userData.dist; o.position.copy(abs(v.p)); o.lookAt(0, 0, 0); o.element.hidden = !!v.h;
+1004
   }
+1005
   $('#bWx').textContent = wx.element.hidden ? 'Show weather' : 'Hide weather';
+1006
   if (L.web){ webHist.push(L.web); q(web, '.wf').src = L.web; q(web, '.wOpen').href = L.web; }
+1007
   if (L.st && !/NSE|BSE/.test(L.st)) q(stocks, '.stf').src = L.st;
+1008
   if (!sp.element.hidden) spInit();
+1009
   if (L.yt && L.yt !== ytId) loadYT(L.yt);
+1010
   for (const d of L.objs || []){ const g = addObject(d.k); g.position.copy(abs(d.p)); g.scale.setScalar(d.s || .7); g.rotation.set(d.r[0], d.r[1], 0); }
+1011
   $('#bKeep').textContent = 'Keep drawings: ' + (keepDraw ? 'On' : 'Off');
+1012
   if (keepDraw) for (const s of L.strokes || []){ if (s.on){ if (NAMED[s.on]) strokes.push({c: s.c, panel: NAMED[s.on], pts: s.pts.map(a => new THREE.Vector3().fromArray(a))}); } else strokes.push({c: s.c, pts: s.pts.map(abs)}); }
+1013
   setWorld(L.world === 'space' ? 'space' : 'room');
+1014
   toast('Welcome back. Layout restored. Pinch Play, then tap 🔊 for sound');
+1015
   return true;
+1016
 }
+1017
 
+1018
 /* ---------- touch mode: lay one screen flat so finger taps reach the player inside it ---------- */
+1019
 let flatO = null, flatSaved = null;
+1020
 function flatOn(o){
+1021
   if (vr){ toast('Touch mode is not available in VR mode'); return; }
+1022
   if (flatO) flatOff();
+1023
   flatO = o; o.element.hidden = false; hideRing(); toggleMenu(false);
+1024
   const camEl = css.domElement.firstChild.firstChild, el = o.element;
+1025
   flatSaved = {camT: camEl.style.transform, camS: camEl.style.transformStyle, elT: el.style.transform};
+1026
   camEl.style.transform = 'none'; camEl.style.transformStyle = 'flat';
+1027
   for (const p of panels) if (p !== o) p.element.style.visibility = 'hidden';
+1028
   $('#gl').style.visibility = 'hidden';
+1029
   const w = el.offsetWidth, h = el.offsetHeight, k = Math.min(W * .96 / w, (H - 220) / h);
+1030
   el.style.transform = `translate(${W / 2 - w / 2}px, ${H / 2 - h / 2 + 20}px) scale(${k})`;
+1031
   $('#flatBar').hidden = false;
+1032
 }
+1033
 function flatOff(){
+1034
   if (!flatO) return;
+1035
   const camEl = css.domElement.firstChild.firstChild, el = flatO.element;
+1036
   camEl.style.transform = flatSaved.camT; camEl.style.transformStyle = flatSaved.camS || 'preserve-3d'; el.style.transform = flatSaved.elT;
+1037
   for (const p of panels) p.element.style.visibility = '';
+1038
   $('#gl').style.visibility = '';
+1039
   flatO.position.x += .01;   // make the 3D renderer redraw this screen
+1040
   flatO = null; $('#flatBar').hidden = true;
+1041
 }
+1042
 
+1043
 /* ---------- snapshot: room + screens + 3D + drawings in one picture ---------- */
+1044
 const PNAME = {vid: '▶ YouTube', info: 'Hand controls', clock: '', wx: '', web: '🌐 Browser', kb: '⌨ Keyboard', stocks: '📈 Stocks', sp: '♫ Spotify', ps: '🎮 PS5'};
+1045
 function snapshot(){
-  const c = document.createElement('canvas'); c.width = W * DPR; c.height = H * DPR;
-  const x = c.getContext('2d'); x.scale(DPR, DPR);
+1046
+  const c = document.createElement('canvas'); c.width = W * SDPR; c.height = H * SDPR;
+1047
+  const x = c.getContext('2d'); x.scale(SDPR, SDPR);
+1048
   if (world === 'room' && cam.videoWidth){ const vw = cam.videoWidth, vh = cam.videoHeight, s = Math.max(W / vw, H / vh); x.drawImage(cam, (W - vw * s) / 2, (H - vh * s) / 2, vw * s, vh * s); }
+1049
   else { x.drawImage(env, 0, 0, W, H); }
+1050
   for (const [k, o] of Object.entries(NAMED)){
+1051
     const el = o.element; if (el.hidden) continue;
+1052
     const w = el.offsetWidth / 2, h = el.offsetHeight / 2;
+1053
     const qd = [[-w, h], [w, h], [w, -h], [-w, -h]].map(([a, b]) => scrOf(o.localToWorld(new THREE.Vector3(a, b, 0))));
+1054
     if (qd.some(p => p[2] > 1 || !isFinite(p[0]))) continue;
+1055
     x.beginPath(); qd.forEach((p, i) => i ? x.lineTo(p[0], p[1]) : x.moveTo(p[0], p[1])); x.closePath();
+1056
     x.fillStyle = 'rgba(18,20,28,.82)'; x.fill(); x.strokeStyle = 'rgba(255,255,255,.3)'; x.lineWidth = 1.5; x.stroke();
+1057
     const cx = qd.reduce((a, p) => a + p[0], 0) / 4, cy = qd.reduce((a, p) => a + p[1], 0) / 4, pw = Math.hypot(qd[1][0] - qd[0][0], qd[1][1] - qd[0][1]);
+1058
     const label = k === 'clock' ? q(clock, '.t').textContent : k === 'wx' ? `${q(wx, '.wxI').textContent} ${q(wx, '.wxT').textContent}` : PNAME[k];
+1059
     x.fillStyle = '#fff'; x.font = `700 ${Math.max(12, Math.min(40, pw / 9))}px -apple-system,system-ui,sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle';
+1060
     x.fillText(label, cx, cy);
+1061
   }
+1062
   gl.render(glScene, camera); x.drawImage($('#gl'), 0, 0, W, H);
+1063
   x.drawImage(fxc, 0, 0, W, H); x.drawImage(hc, 0, 0, W, H);
+1064
   x.fillStyle = 'rgba(0,0,0,.45)'; x.fillRect(W - 128, H - 40, 116, 28);
+1065
   x.fillStyle = '#5ee0ff'; x.font = '700 15px -apple-system,system-ui,sans-serif'; x.textAlign = 'center'; x.fillText('SK Vision', W - 70, H - 25);
+1066
   const url = c.toDataURL('image/jpeg', .9);
+1067
   $('#shotImg').src = url; $('#shot').hidden = false; hideRing(); toggleMenu(false);
+1068
   $('#shareB').onclick = async () => {
+1069
     try { const blob = await (await fetch(url)).blob(), f = new File([blob], 'sk-vision.jpg', {type: 'image/jpeg'});
+1070
       if (navigator.canShare && navigator.canShare({files: [f]})) await navigator.share({files: [f], title: 'SK Vision'}); else toast('Long-press the picture to save it');
+1071
     } catch {}
+1072
   };
+1073
 }
+1074
 
+1075
 /* ---------- VR mode: phone in a headset (split screen, one picture per eye) ----------
+1076
    Left half = the normal app squeezed into half the width (W is half the screen).
+1077
    Right half = a live copy: canvases are copied every frame, the 3D screens are drawn a second time by a
+1078
    second CSS3D renderer from mirrored copies of the panels, and the HUD / menu is mirrored. */
+1079
 function makeMirror(root, skipRootStyle){
+1080
   const map = new WeakMap();
+1081
   const link = (a, b) => { map.set(a, b); for (let x = a.firstChild, y = b.firstChild; x && y; x = x.nextSibling, y = y.nextSibling) link(x, y); };
+1082
   const copy = root.cloneNode(true); link(root, copy);
+1083
   const mo = new MutationObserver(list => {
+1084
     for (const m of list){
+1085
       const c = map.get(m.target); if (!c) continue;
+1086
       if (m.type === 'attributes'){
+1087
         if (skipRootStyle && m.target === root && m.attributeName === 'style') continue;   // the 3D renderer owns the panel's transform
+1088
         const v = m.target.getAttribute(m.attributeName);
+1089
         v === null ? c.removeAttribute(m.attributeName) : c.setAttribute(m.attributeName, v);
+1090
       } else if (m.type === 'characterData'){ c.nodeValue = m.target.nodeValue; }
+1091
       else {
+1092
         while (c.firstChild) c.removeChild(c.firstChild);
+1093
         for (let n = m.target.firstChild; n; n = n.nextSibling){ const k = n.cloneNode(true); link(n, k); c.appendChild(k); }
+1094
       }
+1095
     }
+1096
   });
+1097
   mo.observe(root, {subtree: true, childList: true, attributes: true, characterData: true});
+1098
   return {copy, map, stop: () => mo.disconnect()};
+1099
 }
+1100
 async function wakeOn(){
+1101
   try {
+1102
     if (vr && !wake && navigator.wakeLock){
+1103
       const w = await navigator.wakeLock.request('screen');
+1104
       if (!vr){ w.release(); return; }
+1105
       wake = w; w.addEventListener('release', () => { if (wake === w) wake = null; });
+1106
     }
+1107
   } catch {}
+1108
 }
+1109
 function wakeOff(){ try { wake && wake.release(); } catch {} wake = null; }
+1110
 document.addEventListener('visibilitychange', () => { if (!document.hidden && vr) wakeOn(); });
+1111
 function vrYtSync(hard){
+1112
   if (!vrYt) return;
+1113
   const playing = ytState === 1;
+1114
   if (playing && vrState !== 1) ytCmdTo(vrYt, 'playVideo');
+1115
   else if (!playing && vrState === 1) ytCmdTo(vrYt, 'pauseVideo');
+1116
   const drift = Math.abs(vrTime - ytTime);
+1117
   if (hard ? drift > .5 : (playing && vrState === 1 && drift > 1.5)) ytCmdTo(vrYt, 'seekTo', [ytTime, true]);
+1118
 }
+1119
 function vrStart(){
+1120
   eyeR.hidden = false;
+1121
   scene2 = new THREE.Scene(); css2 = new CSS3DRenderer(); css2.setSize(W, H); world2.appendChild(css2.domElement);
+1122
   vrPairs = []; vrCanv = []; vrMirrors = []; vrTime = 0; vrState = -1; vrSyncT = performance.now();
+1123
   for (const o of panels){
+1124
     const m = makeMirror(o.element, true); vrMirrors.push(m);
+1125
     const o2 = new CSS3DObject(m.copy); scene2.add(o2); vrPairs.push([o, o2]);
+1126
     const a = o.element.querySelectorAll('canvas'), b = m.copy.querySelectorAll('canvas');
+1127
     a.forEach((src, i) => { if (b[i]) vrCanv.push([src, b[i].getContext('2d'), o.element]); });
+1128
     if (o === vid){
+1129
       vrYt = m.copy.querySelector('.yt');
+1130
       vrYt.addEventListener('load', () => {
+1131
         try { vrYt.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), '*'); } catch {}
+1132
         setTimeout(() => vrYtSync(true), 1200);
+1133
       });
+1134
     }
+1135
   }
+1136
   const hud = $('#hud'), hm = makeMirror(hud, false); vrMirrors.push(hm);
+1137
   eyeR.appendChild(hm.copy);
+1138
   vrMenuC = hm.map.get(menu);
+1139
   vrInputs = [...hud.querySelectorAll('input')].map(s => [s, hm.map.get(s)]);
+1140
   cam2.srcObject = cam.srcObject; cam2.play().catch(() => {});
+1141
   wakeOn();
+1142
 }
+1143
 function vrStop(){
+1144
   vrMirrors.forEach(m => m.stop()); vrMirrors = [];
+1145
   vrPairs = []; vrCanv = []; vrInputs = []; vrMenuC = null; vrYt = null;
+1146
   if (scene2){ scene2.clear(); scene2 = null; }
+1147
   css2 = null; world2.textContent = '';
+1148
   const h = eyeR.querySelector('#hud'); if (h) h.remove();
+1149
   cam2.srcObject = null; eyeR.hidden = true;
+1150
   wakeOff();
+1151
 }
+1152
 function setVR(on){
+1153
   if (on === vr) return;
+1154
   if (on && flatO) flatOff();
+1155
   vr = on; document.body.classList.toggle('vr', on);
+1156
   $('#bVr').textContent = 'VR mode: ' + (on ? 'On' : 'Off');
+1157
   $('#bVr').classList.toggle('sel', on); $('#vrBtn').classList.toggle('sel', on);
-  try { if (on) { goFull(); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => {}); } else if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch {}
+1158
+  try { if (on) { Promise.resolve(goFull()).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {}); } else if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch {}
+1159
   resize();
+1160
   if (on) vrStart(); else vrStop();
+1161
   toast(on ? 'VR on. Turn the phone sideways and slide it into your headset' : 'VR off');
+1162
 }
+1163
 function vrFrame(now){
+1164
   const op = cam.style.opacity; if (cam2.style.opacity !== op) cam2.style.opacity = op;
+1165
   const dp = env.style.display; if (env2.style.display !== dp) env2.style.display = dp;
+1166
   for (const [a, b] of vrPairs){ b.position.copy(a.position); b.quaternion.copy(a.quaternion); b.scale.copy(a.scale); }
+1167
   css2.render(scene2, camera);
+1168
   if (world === 'space') e2x.drawImage(env, 0, 0, env2.width, env2.height);
-  g2x.clearRect(0, 0, gl2.width, gl2.height); g2x.drawImage(gl.domElement, 0, 0, gl2.width, gl2.height);
-  f2x.clearRect(0, 0, fx2.width, fx2.height); f2x.drawImage(fxc, 0, 0, fx2.width, fx2.height);
+1169
+  if (glDrew){ g2x.clearRect(0, 0, gl2.width, gl2.height); g2x.drawImage(gl.domElement, 0, 0, gl2.width, gl2.height); }
+1170
+  if (fxDrew){ f2x.clearRect(0, 0, fx2.width, fx2.height); f2x.drawImage(fxc, 0, 0, fx2.width, fx2.height); }
+1171
   h2x.clearRect(0, 0, hc2.width, hc2.height); h2x.drawImage(hc, 0, 0, hc2.width, hc2.height);
+1172
   for (const [src, x, el] of vrCanv) if (!el.hidden) x.drawImage(src, 0, 0);
+1173
   if (vrMenuC && vrMenuC.scrollTop !== menu.scrollTop) vrMenuC.scrollTop = menu.scrollTop;
+1174
   if (++vrTick % 20 === 0) for (const [s, d] of vrInputs) if (d.value !== s.value) d.value = s.value;
+1175
   if (now - vrSyncT > 3000){ vrSyncT = now; vrYtSync(false); }
+1176
 }
+1177
 
+1178
 /* ---------- main loop ---------- */
+1179
 let prev = performance.now();
+1180
 function loop(now){
+1181
   const dt = Math.min(.1, (now - prev) / 1000); prev = now;
+1182
   updCam(); track(now);
+1183
   const tips = handle(dt);
+1184
   if (touchTip) tips.push(touchTip);
+1185
   updGame(dt, tips); animObjects(dt, now / 1000);
-  if (world === 'space') drawEnv();
+1186
+  if (world === 'space' && (envDirty || !envQ.equals(camera.quaternion))){ drawEnv(); envQ.copy(camera.quaternion); envDirty = false; }
+1187
   drawFx(dt);
-  gl.render(glScene, camera); if (!flatO) css.render(scene, camera);
+1188
+  const glUse = objects.length > 0 || balloons.length > 0;
+1189
+  glDrew = glUse || glHad; if (glDrew) gl.render(glScene, camera); glHad = glUse;
+1190
+  if (!flatO) css.render(scene, camera);
+1191
+  rf++;
+1192
   if (vr){ try { vrFrame(now); } catch (err) { console.error('VR frame', err); } }
+1193
   if (now - fpsT > 1000){
-    fps = frames; frames = 0; fpsT = now;
+1194
+    fps = frames; frames = 0; rfps = rf; rf = 0; fpsT = now;
+1195
     $('#dot').classList.toggle('ok', tips.length > 0);
-    $('#chipT').textContent = (hl ? (sides ? 'Hands: ' + sides : 'Show your hand') + ` · ${fps} fps` : 'Hands off') + (motionOK && ori ? ' · Motion on' : ' · Motion off');
+1196
+    $('#chipT').textContent = (hl ? (sides ? 'Hands: ' + sides : 'Show your hand') + ` · ${rfps} fps (hands ${fps})` : 'Hands off') + (motionOK && ori ? ' · Motion on' : ' · Motion off');
+1197
   }
+1198
   requestAnimationFrame(loop);
+1199
 }
+1200
 /* finger touches also pop balloons */
+1201
 let touchTip = null;
+1202
 addEventListener('pointerdown', e => { if (mode === 'game') touchTip = [e.clientX, e.clientY]; });
+1203
 addEventListener('pointermove', e => { if (touchTip) touchTip = [e.clientX, e.clientY]; });
+1204
 addEventListener('pointerup', () => { touchTip = null; });
+1205
 
+1206
 /* ---------- always full screen ----------
+1207
    Browsers only allow this from a tap, so it is requested on Start and again on the next tap whenever it was left.
-   iPhone Safari has no fullscreen API for web pages: there, Share -> Add to Home Screen and open it from the icon. */
+1208
+   Android Chrome supports it. */
+1209
 const fsNow = () => document.fullscreenElement || document.webkitFullscreenElement;
+1210
 function goFull(){
+1211
   const el = document.documentElement, f = el.requestFullscreen || el.webkitRequestFullscreen;
+1212
   if (!f || fsNow()) return;
-  try { const p = f.call(el, {navigationUI: 'hide'}); if (p && p.catch) p.catch(() => {}); } catch {}
+1213
+  try { const p = f.call(el, {navigationUI: 'hide'}); if (p && p.catch) p.catch(() => {}); return p; } catch {}
+1214
 }
+1215
 addEventListener('click', goFull, true);
+1216
 addEventListener('touchend', goFull, true);
+1217
 for (const ev of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(ev, () => setTimeout(resize, 150));
+1218
 
+1219
 /* ---------- start ---------- */
+1220
+const ANDROID = /Android/i.test(navigator.userAgent) && !/iPhone|iPad|iPod/i.test(navigator.userAgent);
+1221
+if (!ANDROID){ $('#go').disabled = true; $('#st').textContent = 'SK Vision only runs on Android phones (use Chrome). It does not run on iPhone, iPad or computers.'; }
+1222
 $('#go').addEventListener('click', async () => {
+1223
   const stEl = $('#st'), st = t => stEl.textContent = t;
+1224
+  if (!ANDROID) return st('SK Vision only runs on Android phones. Open this link in Chrome on your Android phone.');
+1225
   goFull();
+1226
   $('#go').disabled = true;
+1227
+  motionOK = 'DeviceOrientationEvent' in window;   // Android needs no permission prompt
+1228
   try {
-    if (window.DeviceOrientationEvent && typeof DeviceOrientationEvent.requestPermission === 'function')
-      motionOK = (await DeviceOrientationEvent.requestPermission()) === 'granted';
-    else motionOK = 'DeviceOrientationEvent' in window;
-  } catch { motionOK = false; }
-  try {
+1229
     st('Opening camera…');
-    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 1280}, height: {ideal: 720}}});
+1230
+    const s = await navigator.mediaDevices.getUserMedia({audio: false, video: {facingMode: {ideal: 'environment'}, width: {ideal: 960}, height: {ideal: 540}, frameRate: {ideal: 30, max: 30}}});
+1231
     cam.srcObject = s; await cam.play();
+1232
   } catch {
-    st('Camera blocked. Open this link in Safari and allow camera access.'); $('#go').disabled = false; return;
+1233
+    st('Camera blocked. Open this link in Chrome and allow camera access.'); $('#go').disabled = false; return;
+1234
   }
+1235
   st('Loading hand tracking (about 8 MB)…');
+1236
   try { await loadHands(st); } catch { toast('Hand tracking failed to load. Finger taps still work'); }
+1237
   $('#start').remove();
+1238
   loadYT('aqz-KE-bpKQ'); loadWeather(); setInterval(loadWeather, 15 * 60 * 1000);
+1239
   layout(); requestAnimationFrame(loop);
+1240
   addEventListener('pagehide', saveLayout); document.addEventListener('visibilitychange', () => { if (document.hidden) saveLayout(); });
+1241
   setTimeout(() => { restoreLayout(); setInterval(saveLayout, 3000); }, 450);
+1242
   if (!motionOK) toast('Motion is off, so things will not stay put');
+1243
 });
+1244
 }
+1245
 </script>
+1246
 </body>
+1247
 </html>
+1248
